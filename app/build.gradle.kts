@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "net.ycoo.client"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "net.ycoo.client"
