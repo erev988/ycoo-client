@@ -1,6 +1,7 @@
 package net.ycoo.client.data
 
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -135,7 +136,7 @@ data class ThreadTypes(val required: S = "0", @Serializable(with = LooseStringMa
 
 /** {id: 名称}；不是对象时为空 */
 object LooseStringMap : KSerializer<Map<String, String>> {
-    private val base = kotlinx.serialization.builtins.MapSerializer(kotlinx.serialization.builtins.serializer<String>(), kotlinx.serialization.builtins.serializer<String>())
+    private val base = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
     override val descriptor = base.descriptor
     override fun deserialize(decoder: Decoder): Map<String, String> {
         val d = decoder as? JsonDecoder ?: return emptyMap()
