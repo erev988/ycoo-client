@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -88,7 +89,8 @@ fun SearchScreen(nav: NavController, initial: String, initialKind: String = "", 
     }) { pad ->
         Column(Modifier.padding(pad)) {
             Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((k, label) in listOf("" to "全文", "title" to "标题", "user" to "用户名")) {
+                for (kl in listOf("" to "全文", "title" to "标题", "user" to "用户名")) {
+                    val k = kl.first; val label = kl.second
                     FilterChip(selected = vm.kind == k, onClick = { vm.search(text, k) }, label = { Text(label) })
                 }
             }
