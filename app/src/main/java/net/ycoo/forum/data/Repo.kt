@@ -168,6 +168,24 @@ object Repo {
     }
 
     /** 首页热门榜：comiis_app_portal pid=28（API.md §3.1） */
+    /** 首页「七日排行榜」：comiis_app_portal pid=28 的 .comiis_mh_list19 列表（15 条，取前 10） */
+    suspend fun rankSeven(): List<HotItem> {
+        val raw = Api.getText("plugin.php?id=comiis_app_portal&pid=28&istab=yes&inajax=1")
+        val html = raw.substringAfter("<![CDATA[", raw).substringBeforeLast("]]>")
+        val doc = Jsoup.parse(html, Api.BASE)
+        val out = LinkedHashMap<String, HotItem>()
+        for (li in doc.select(".comiis_mh_list19 li")) {
+            val a = li.selectFirst("a[href*=thread-]") ?: continue
+            val tid = Regex("thread-(\\d+)-").find(a.attr("href"))?.groupValues?.get(1) ?: continue
+            val title = ElementClean(a)
+            if (title.isBlank()) continue
+            val extra = li.selectFirst(".f_d")?.text()?.trim().orEmpty()
+            if (extra.isBlank() || !extra.contains("人在看")) continue
+            out[tid] = HotItem(tid, title, extra)
+        }
+        return out.values.toList()
+    }
+
     /** 首页「七日排行」：misc.php?mod=ranklist&type=thread&view=replies&orderby=week（实测 2026-12） */
     suspend fun rankWeek(): List<HotItem> {
         val out = LinkedHashMap<String, HotItem>()
@@ -474,7 +492,7 @@ object Repo {
      * 每条都带版块名，避免 newthreads 无 fid 导致版块时有时无（实测 2026-12）。
      */
     suspend fun guideThreads(page: Int): List<GuideThread> {
-        val html = Api.getText("forum.php?mod=guide&view=new&mobile=2&page=$page")
+        val html = Api.getText("forum.php?mod=guide&view=newthread&index=1&mobile=2&page=$page")
         val doc = Jsoup.parse(html, Api.BASE)
         return doc.select(".mmlist_li_box").mapNotNull { box ->
             val a = box.selectFirst("h2 a[href*=thread-]") ?: return@mapNotNull null

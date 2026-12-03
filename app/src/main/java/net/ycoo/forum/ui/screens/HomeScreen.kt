@@ -78,7 +78,7 @@ class HomeVm : ViewModel() {
 
     fun loadHot() {
         hot = Load.Loading
-        viewModelScope.launch { hot = runCatching { Repo.hotList() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
+        viewModelScope.launch { hot = runCatching { Repo.rankSeven() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
     }
 }
 
