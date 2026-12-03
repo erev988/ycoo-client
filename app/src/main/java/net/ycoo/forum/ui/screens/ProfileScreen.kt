@@ -127,10 +127,9 @@ fun ProfileScreen(nav: NavController, uid: String) {
                         if (session.loggedIn && session.uid != s.uid) {
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val spaceUrl = Api.BASE + "home.php?mod=space&uid=${s.uid}&mobile=2"
-                                ActionBtn(Icons.Default.Star, "关注", Modifier.weight(1f)) { nav.navigate(Routes.web(spaceUrl, "关注 / 收听")) }
-                                ActionBtn(Icons.Default.PersonAdd, "加好友", Modifier.weight(1f)) { nav.navigate(Routes.web(spaceUrl, "加好友")) }
-                                ActionBtn(Icons.Default.Block, "拉黑", Modifier.weight(1f)) { nav.navigate(Routes.web(spaceUrl, "拉黑")) }
+                                ActionBtn(Icons.Default.Star, "关注", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.toggleFollow(s.uid)) } }
+                                ActionBtn(Icons.Default.PersonAdd, "加好友", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.addFriend(s.uid)) } }
+                                ActionBtn(Icons.Default.Block, "拉黑", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.blockUser(s.uid)) } }
                             }
                         }
                     }

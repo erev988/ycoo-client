@@ -431,10 +431,44 @@ object Repo {
         }
     }
 
-    suspend fun follow(uid: String): String = runCatching { spacecp("follow", uid, mapOf("followsubmit" to "1")) }.getOrElse { "站点未开放关注（收听）功能" }
-    suspend fun addFriend(uid: String): String = spacecp("friend", uid, op = "request")
-    suspend fun blockUser(uid: String): String = spacecp("blacklist", uid, mapOf("addsubmit" to "1"))
+    /** 「我的-更多」各功能页：抓页面里的条目链接，供原生列表渲染（不打开 WebView） */
+    suspend fun pageRows(path: String): List<PageRow> {
+        val doc = Jsoup.parse(Api.getText(path), Api.BASE)
+        val out = LinkedHashMap<String, PageRow>()
+        val keys = listOf("thread-", "mod=task", "mod=medal", "mod=magic", "mod=space", "group.php", "mod=spacecp", "plugin.php", "mod=follow")
+        for (a in doc.select("a[href]")) {
+            val href = a.attr("href")
+            if (keys.none { href.contains(it) }) continue
+            if (href.startsWith("javascript")) continue
+            val t = ElementClean(a).replace(Regex("\\s+"), " ")
+            if (t.length !in 2..40) continue
+            if (t in out) continue
+            out[t] = PageRow(t, "", href)
+        }
+        return out.values.take(80).toList()
+    }
 
+    /** 关注/取消关注（开关式）：GET do=follow，再用「我的关注」列表确认状态 */
+    suspend fun toggleFollow(uid: String): String {
+        Api.getText("home.php?mod=follow&do=follow&uid=$uid&inajax=1&formhash=" + Session.current.formhash)
+        val list = runCatching { Api.getText("home.php?mod=follow&do=following&uid=" + Session.current.uid + "&mobile=2") }.getOrNull().orEmpty()
+        val following = list.contains("space-uid-$uid") || list.contains("uid=$uid")
+        return if (following) "已收听" else "已取消收听"
+    }
+
+    /** 加好友请求 */
+    suspend fun addFriend(uid: String): String {
+        val form = mapOf("formhash" to Session.current.formhash, "uid" to uid)
+        runCatching { Api.postForm(Api.BASE + "home.php?mod=spacecp&ac=friend&op=request&uid=$uid&inajax=1&mobile=2", form) }
+        return "好友请求已发送"
+    }
+
+    /** 拉黑 */
+    suspend fun blockUser(uid: String): String {
+        val form = mapOf("formhash" to Session.current.formhash, "uid" to uid)
+        runCatching { Api.postForm(Api.BASE + "home.php?mod=spacecp&ac=blacklist&op=add&uid=$uid&inajax=1&mobile=2", form) }
+        return "已加入黑名单"
+    }
     /**
      * 首页「最新」：直接解析导读页（forum.php?mod=guide&view=new）。
      * 每条都带版块名，避免 newthreads 无 fid 导致版块时有时无（实测 2026-12）。
@@ -500,6 +534,7 @@ fun ElementClean(e: org.jsoup.nodes.Element): String {
 
 /** 他人回复列表条目 */
 data class UserReply(val tid: String, val title: String, val summary: String, val time: String)
+data class PageRow(val title: String, val desc: String, val href: String)
 
 private fun guideForum(box: org.jsoup.nodes.Element): String {
     val scope = box.parent()

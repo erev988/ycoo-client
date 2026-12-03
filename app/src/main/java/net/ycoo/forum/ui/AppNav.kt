@@ -44,6 +44,7 @@ import net.ycoo.forum.ui.screens.ImageViewerScreen
 import net.ycoo.forum.ui.screens.LoginScreen
 import net.ycoo.forum.ui.screens.MessagesScreen
 import net.ycoo.forum.ui.screens.MineScreen
+import net.ycoo.forum.ui.screens.MoreScreen
 import net.ycoo.forum.ui.screens.MyListScreen
 import net.ycoo.forum.ui.screens.PmScreen
 import net.ycoo.forum.ui.screens.ProfileScreen
@@ -75,6 +76,7 @@ object Routes {
     fun reply(tid: String, pid: String = "", fid: String = "") = "reply?tid=$tid&pid=$pid&fid=$fid"
     fun post(fid: String) = "post?fid=$fid"
     fun myList(kind: String) = "my?kind=$kind"
+    fun more(kind: String) = "more?kind=$kind"
     fun pm(uid: String, name: String = "") = "pm?uid=$uid&name=${Uri.encode(name)}"
 }
 
@@ -163,6 +165,7 @@ fun AppRoot() {
                     composable("sign") { SignScreen(nav) }
                     composable("rank") { RankScreen(nav) }
                     composable("theme") { ThemeScreen(nav) }
+                    composable("more?kind={kind}", listOf(qarg("kind"))) { MoreScreen(nav, it.arguments?.getString("kind").orEmpty()) }
                 }
 
                 if (showBar) {

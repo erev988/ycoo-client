@@ -107,12 +107,12 @@ private val mineEntries = listOf(
 
 
 private val webEntries = listOf(
-    Triple(Icons.Default.MilitaryTech, "勋章中心", "home.php?mod=medal&mobile=2"),
-    Triple(Icons.Default.TaskAlt, "任务中心", "home.php?mod=task&mobile=2"),
-    Triple(Icons.Default.Inventory2, "道具中心", "home.php?mod=magic&mobile=2"),
-    Triple(Icons.Default.Payments, "星币充值", "home.php?mod=spacecp&ac=plugin&op=credit&id=boan_buycredit:buycredit&mobile=2"),
-    Triple(Icons.Default.Groups, "兴趣圈", "group.php?mod=index&mobile=2"),
-    Triple(Icons.Default.Settings, "个人设置", "home.php?mod=spacecp&mobile=2"),
+    Triple(Icons.Default.MilitaryTech, "勋章中心", "medal"),
+    Triple(Icons.Default.TaskAlt, "任务中心", "task"),
+    Triple(Icons.Default.Inventory2, "道具中心", "magic"),
+    Triple(Icons.Default.Payments, "星币充值", "credit"),
+    Triple(Icons.Default.Groups, "兴趣圈", "group"),
+    Triple(Icons.Default.Settings, "个人设置", "cp"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -191,7 +191,7 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
             MenuGroup {
                 MenuRow(Icons.Default.Palette, "外观（配色 / 深色）") { nav.navigate("theme") }
                 webEntries.forEach { e ->
-                    MenuRow(e.first, e.second) { nav.navigate(Routes.web(net.ycoo.forum.data.Api.BASE + e.third, e.second)) }
+                    MenuRow(e.first, e.second) { nav.navigate(Routes.more(e.third)) }
                 }
             }
 
