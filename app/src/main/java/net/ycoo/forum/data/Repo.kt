@@ -391,20 +391,28 @@ object Repo {
     }
 
     // ---------- 关注 / 加好友 / 拉黑（spacecp 网页接口） ----------
-    private suspend fun spacecp(ac: String, uid: String, extra: Map<String, String> = emptyMap()): String {
+    private suspend fun spacecp(ac: String, uid: String, extra: Map<String, String> = emptyMap(), op: String = "add"): String {
         val form = HashMap<String, String>()
         form["formhash"] = Session.current.formhash
         form["uid"] = uid
         form.putAll(extra)
-        val html = Api.postForm(Api.BASE + "home.php?mod=spacecp&ac=$ac&op=add&uid=$uid&inajax=1&mobile=2", form)
-        val doc = Jsoup.parse(html)
-        val msg = doc.selectFirst(".alert_info, .alert_error, #messagetext, .tip")?.text()?.trim()
-            ?: doc.selectFirst("h3")?.text()?.trim()
-        return msg?.takeIf { it.isNotBlank() } ?: if (html.contains("Access Denied")) "站点未开放此功能" else "操作已提交"
+        val html = Api.postForm(Api.BASE + "home.php?mod=spacecp&ac=$ac&op=$op&uid=$uid&inajax=1&mobile=2", form)
+        if (html.contains("Access Denied")) return "站点未开放此功能"
+        val body = html.substringAfter("<![CDATA[", html).substringBeforeLast("]]>").ifBlank { html }
+        val doc = Jsoup.parse(body)
+        val text = doc.text()
+        val msg = doc.selectFirst(".alert_info, .alert_error, #messagetext")?.text()?.trim()
+        if (!msg.isNullOrBlank()) return msg
+        return when {
+            text.contains("等待验证") || text.contains("请求已发送") || text.contains("已发送好友请求") -> "好友请求已发送，等待对方通过"
+            text.contains("不能添加") || text.contains("不允许") || text.contains("已经") -> "无法添加（可能已是好友或在对方黑名单）"
+            text.contains("访问权限") || text.contains("没有权限") -> "没有权限执行该操作"
+            else -> if (ac == "friend") "好友请求已提交，可在「我的→好友」确认" else "已提交"
+        }
     }
 
-    suspend fun follow(uid: String): String = spacecp("follow", uid, mapOf("followsubmit" to "1"))
-    suspend fun addFriend(uid: String): String = spacecp("friend", uid, mapOf("op" to "request"))
+    suspend fun follow(uid: String): String = runCatching { spacecp("follow", uid, mapOf("followsubmit" to "1")) }.getOrElse { "站点未开放关注（收听）功能" }
+    suspend fun addFriend(uid: String): String = spacecp("friend", uid, op = "request")
     suspend fun blockUser(uid: String): String = spacecp("blacklist", uid, mapOf("addsubmit" to "1"))
 
     /**
@@ -417,13 +425,31 @@ object Repo {
         return doc.select(".mmlist_li_box").mapNotNull { box ->
             val a = box.selectFirst("h2 a[href*=thread-]") ?: return@mapNotNull null
             val tid = Regex("thread-(\\d+)-").find(a.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
-            val title = a.text().trim().ifBlank { return@mapNotNull null }
+            val title = ElementClean(a).ifBlank { return@mapNotNull null }
             GuideThread(
                 tid = tid,
                 title = title,
-                summary = box.selectFirst("a.f_b")?.text()?.trim().orEmpty(),
-                forum = guideForum(box),
+                summary = box.selectFirst("a.f_b")?.text()?.replace(PUA,"")?.trim().orEmpty(),
+                forum = PUA.replace(guideForum(box), "").trim(),
                 author = box.selectFirst(".top_user")?.text()?.trim().orEmpty(),
+                time = box.selectFirst(".f_d")?.text()?.trim().orEmpty(),
+            )
+        }
+    }
+
+
+    /** 他人回复列表：解析空间回复页（home.php?mod=space&uid=&do=thread&type=reply），实测登录后可用 */
+    suspend fun userReplies(uid: String, page: Int): List<UserReply> {
+        val html = Api.getText("home.php?mod=space&uid=$uid&do=thread&view=me&type=reply&mobile=2&page=$page")
+        val doc = Jsoup.parse(html, Api.BASE)
+        return doc.select(".mmlist_li_box").mapNotNull { box ->
+            val a = box.selectFirst("h2 a[href*=thread-]") ?: return@mapNotNull null
+            val tid = Regex("thread-(\\d+)-").find(a.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
+            val title = ElementClean(a).ifBlank { return@mapNotNull null }
+            UserReply(
+                tid = tid,
+                title = title,
+                summary = box.selectFirst("a.f_b")?.text()?.replace(PUA, "")?.trim().orEmpty(),
                 time = box.selectFirst(".f_d")?.text()?.trim().orEmpty(),
             )
         }
@@ -440,6 +466,20 @@ data class GuideThread(
     val author: String,
     val time: String,
 )
+
+/** 去掉导读/列表标题里的字体图标（私用区字符）与图标元素，避免显示成空白方块 */
+private val PUA = Regex("[\\uE000-\\uF8FF]")
+private fun cleanGuideText(src: String): String =
+    PUA.replace(Jsoup.parse(src).text(), "").trim()
+
+private fun ElementClean(e: org.jsoup.nodes.Element): String {
+    val c = e.clone()
+    c.select("i, .comiis_font, .f_f, .bg_a, .bg_del").remove()
+    return PUA.replace(c.text(), "").replace(Regex("\\s+"), " ").trim()
+}
+
+/** 他人回复列表条目 */
+data class UserReply(val tid: String, val title: String, val summary: String, val time: String)
 
 private fun guideForum(box: org.jsoup.nodes.Element): String {
     val scope = box.parent()

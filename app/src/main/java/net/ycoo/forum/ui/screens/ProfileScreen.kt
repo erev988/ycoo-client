@@ -2,6 +2,7 @@
 
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.data.UserReply
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
@@ -156,19 +157,24 @@ fun ProfileScreen(nav: NavController, uid: String) {
                         LaunchedEffect(s.uid) { vm.start(s.username) }
                         UserPosts(nav, vm, Modifier.weight(1f))
                     } else {
-                        // 回复列表：站点没有"他人回复"的原生接口，走用户空间的回复页
-                        Column(Modifier.weight(1f).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("回复列表请用网页查看", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedButton(onClick = {
-                                nav.navigate(Routes.web(Api.BASE + "home.php?mod=space&uid=${s.uid}&do=thread&view=me&type=reply&mobile=2", "回复"))
-                            }) { Text("查看 TA 的回复") }
-                        }
+                        val rvm: UserRepliesVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "ur${s.uid}")
+                        LaunchedEffect(s.uid) { rvm.start(s.uid) }
+                        UserReplies(nav, rvm, Modifier.weight(1f))
                     }
                 }
             }
         }
     }
+}
+
+
+class UserRepliesVm : ViewModel() {
+    var uid = ""; private set
+    val list = paged<UserReply>({ it.tid + it.time + it.title }) { page ->
+        val r = Repo.userReplies(uid, page)
+        r to r.isNotEmpty()
+    }
+    fun start(u: String) { if (uid == u) return; uid = u; list.refresh() }
 }
 
 @Composable
@@ -221,6 +227,34 @@ private fun UserPosts(nav: NavController, vm: UserPostsVm, modifier: Modifier = 
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(listOf(h.forum, h.date).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
+                }
+            }
+            item { net.ycoo.forum.ui.ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
+        }
+    }
+}
+
+@Composable
+private fun UserReplies(nav: NavController, vm: UserRepliesVm, modifier: Modifier = Modifier) {
+    val p = vm.list
+    val state = rememberLazyListState()
+    state.OnNearEnd { p.loadMore() }
+    when {
+        !p.loadedOnce -> LoadingBox(modifier)
+        p.firstError != null && p.items.isEmpty() -> ErrorBox(p.firstError!!, onRetry = { p.refresh() }, modifier = modifier)
+        p.items.isEmpty() -> EmptyBox("还没有回复过帖子", modifier)
+        else -> LazyColumn(state = state, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(p.items, key = { it.tid + it.time + it.title }) { r ->
+                AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), onClick = { nav.navigate(Routes.thread(r.tid)) }) {
+                    Text(r.title.ifBlank { "(无标题)" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (r.summary.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(r.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (r.time.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(r.time, style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
+                    }
                 }
             }
             item { net.ycoo.forum.ui.ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
