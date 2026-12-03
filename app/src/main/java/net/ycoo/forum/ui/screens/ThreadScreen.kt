@@ -1,0 +1,305 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package net.ycoo.forum.ui.screens
+
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import net.ycoo.forum.data.Api
+import net.ycoo.forum.data.Attachment
+import net.ycoo.forum.data.Post
+import net.ycoo.forum.data.Repo
+import net.ycoo.forum.data.Session
+import net.ycoo.forum.data.ThreadInfo
+import net.ycoo.forum.data.toIntSafe
+import net.ycoo.forum.ui.Avatar
+import net.ycoo.forum.ui.ErrorBox
+import net.ycoo.forum.ui.HtmlContent
+import net.ycoo.forum.ui.ListFooter
+import net.ycoo.forum.ui.LoadingBox
+import net.ycoo.forum.ui.OnNearEnd
+import net.ycoo.forum.ui.Routes
+import net.ycoo.forum.ui.countText
+import net.ycoo.forum.ui.decodeHtmlEntities
+import net.ycoo.forum.ui.friendly
+import net.ycoo.forum.ui.paged
+import net.ycoo.forum.ui.relTime
+
+class ThreadVm : ViewModel() {
+    var tid = ""; private set
+    var info by mutableStateOf<ThreadInfo?>(null); private set
+    var reward by mutableStateOf<String?>(null); private set
+    var onlyAuthor by mutableStateOf(false); private set
+    var reverse by mutableStateOf(false); private set
+    var toast by mutableStateOf<String?>(null)
+    var liked by mutableStateOf(false); private set
+
+    val posts = paged<Post>({ it.pid }) { page ->
+        val r = Repo.viewThread(tid, page, if (onlyAuthor) info?.authorid else null, reverse)
+        if (page == 1) { info = r.thread; reward = r.reward }
+        val total = (r.thread.replies.toIntOrNull() ?: 0) + 1
+        val more = r.posts.isNotEmpty() && page * r.perPage < total
+        r.posts to more
+    }
+
+    fun start(id: String) { if (tid == id) return; tid = id; posts.refresh() }
+    fun toggleAuthor() { onlyAuthor = !onlyAuthor; posts.refresh() }
+    fun toggleReverse() { reverse = !reverse; posts.refresh() }
+
+    fun like() = viewModelScope.launch {
+        runCatching { Repo.recommend(tid) }.onSuccess { liked = true; toast = "已点赞" }.onFailure { toast = it.friendly() }
+    }
+
+    fun favorite() = viewModelScope.launch {
+        toast = runCatching { Repo.favThread(tid) }.fold({ "已收藏" }, { it.friendly() })
+    }
+}
+
+@Composable
+fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key = "thread$tid")) {
+    LaunchedEffect(tid) { vm.start(tid) }
+    val session by Session.state.collectAsState()
+    val snack = remember { SnackbarHostState() }
+    LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
+    val ctx = LocalContext.current
+    val webUrl = Api.BASE + "forum.php?mod=viewthread&tid=$tid&mobile=2"
+    var menu by remember { mutableStateOf(false) }
+    val p = vm.posts
+    val requireLogin: (() -> Unit) -> Unit = { action -> if (session.loggedIn) action() else nav.navigate(Routes.LOGIN) }
+
+    // 从回复页返回后刷新
+    val back = nav.currentBackStackEntry?.savedStateHandle
+    val replied by (back?.getStateFlow("replied", false) ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
+    LaunchedEffect(replied) { if (replied) { back?.set("replied", false); vm.posts.refresh(); vm.toast = "回复成功" } }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snack) },
+        topBar = {
+            TopAppBar(
+                title = { Text(vm.info?.subject?.let(::decodeHtmlEntities) ?: "帖子", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+                actions = {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "更多") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(if (vm.onlyAuthor) "查看全部" else "只看楼主") }, onClick = { menu = false; vm.toggleAuthor() })
+                        DropdownMenuItem(text = { Text(if (vm.reverse) "正序查看" else "倒序查看") }, onClick = { menu = false; vm.toggleReverse() })
+                        DropdownMenuItem(text = { Text("收藏本帖") }, onClick = { menu = false; requireLogin { vm.favorite() } })
+                        DropdownMenuItem(text = { Text("用网页打开") }, onClick = { menu = false; nav.navigate(Routes.web(webUrl, vm.info?.subject ?: "")) })
+                        DropdownMenuItem(text = { Text("分享链接") }, onClick = {
+                            menu = false
+                            val i = Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, "${vm.info?.subject?.let(::decodeHtmlEntities) ?: ""} ${Api.BASE}thread-$tid-1-1.html")
+                            ctx.startActivity(Intent.createChooser(i, "分享"))
+                        })
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            BottomAppBar {
+                Surface(
+                    onClick = { requireLogin { nav.navigate(Routes.reply(tid, fid = vm.info?.fid.orEmpty())) } },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.weight(1f).padding(start = 12.dp).height(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Text(if (vm.info?.closed == "1") "帖子已关闭" else "说点什么…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                IconButton(onClick = { requireLogin { vm.like() } }) {
+                    Icon(Icons.Default.ThumbUp, "点赞", tint = if (vm.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { requireLogin { vm.favorite() } }) {
+                    Icon(Icons.Default.Star, "收藏", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+    ) { pad ->
+        Box(Modifier.padding(pad)) {
+            when {
+                !p.loadedOnce && p.items.isEmpty() -> LoadingBox()
+                p.firstError != null && p.items.isEmpty() -> ErrorBox(p.firstError!!, onRetry = { p.refresh() }, extra = {
+                    TextButton(onClick = { nav.navigate(Routes.web(webUrl)) }) { Text("用网页打开") }
+                })
+                else -> PullToRefreshBox(isRefreshing = p.refreshing, onRefresh = { p.refresh() }) {
+                    val state = rememberLazyListState()
+                    state.OnNearEnd { p.loadMore() }
+                    LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+                        vm.info?.let { info -> item(key = "head") { ThreadHeader(info, vm.reward) } }
+                        items(p.items, key = { it.pid }) { post ->
+                            PostItem(
+                                post = post,
+                                isOwner = post.authorid == vm.info?.authorid,
+                                onUser = { nav.navigate(Routes.user(post.authorid)) },
+                                onImage = { nav.navigate(Routes.image(it)) },
+                                onReply = { requireLogin { nav.navigate(Routes.reply(tid, fid = vm.info?.fid.orEmpty())) } },
+                                onLocked = { requireLogin { nav.navigate(Routes.reply(tid, fid = vm.info?.fid.orEmpty())) } },
+                                onPayWeb = { nav.navigate(Routes.web(webUrl, "购买")) },
+                            )
+                        }
+                        item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThreadHeader(info: ThreadInfo, reward: String?) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text(decodeHtmlEntities(info.subject), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "${countText(info.views)} 浏览 · ${countText(info.replies)} 回复 · ${info.recommend_add} 赞 · ${info.favtimes} 收藏",
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (reward != null) AssistChip(onClick = {}, label = { Text("悬赏 $reward") }, leadingIcon = { Icon(Icons.Default.Star, null) }, modifier = Modifier.padding(top = 6.dp))
+        if (info.price.toIntSafe() > 0 && info.special == "0") AssistChip(onClick = {}, label = { Text("付费主题 ${info.price} 星币") }, modifier = Modifier.padding(top = 6.dp))
+    }
+    HorizontalDivider()
+}
+
+private val floorNames = listOf("", "楼主", "沙发", "板凳", "地板")
+
+@Composable
+private fun PostItem(
+    post: Post,
+    isOwner: Boolean,
+    onUser: () -> Unit,
+    onImage: (String) -> Unit,
+    onReply: () -> Unit,
+    onLocked: () -> Unit,
+    onPayWeb: () -> Unit,
+) {
+    val uri = LocalUriHandler.current
+    val pos = post.position.toIntSafe()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.clickable(onClick = onUser)) { Avatar(post.authorid, 36.dp) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).clickable(onClick = onUser)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(post.author.ifEmpty { "匿名" }, style = MaterialTheme.typography.titleSmall)
+                    if (isOwner && pos != 1) {
+                        Spacer(Modifier.width(6.dp))
+                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(4.dp)) {
+                            Text("楼主", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Text(relTime(post.dbdateline.toLongOrNull() ?: 0, post.dateline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(floorNames.getOrNull(pos)?.takeIf { it.isNotEmpty() } ?: "${pos}#", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+        val msg = post.message
+        if (msg.startsWith("付费主题")) {
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stripHtmlLocal(msg), Modifier.weight(1f))
+                    TextButton(onClick = onPayWeb) { Text("去购买") }
+                }
+            }
+        } else {
+            HtmlContent(msg, onImageClick = onImage, onLockedClick = onLocked)
+        }
+        // 正文未引用的图片（imagelist 中且不在 message 里）追加到正文后（API.md §2.12）
+        val byAid = post.attachments.associateBy { it.aid }
+        val extraImgs = post.imagelist.mapNotNull { byAid[it] }.filter { !msg.contains(it.attachment) }
+        for (img in extraImgs) AsyncImage(
+            model = img.fullUrl, contentDescription = img.filename, contentScale = ContentScale.FillWidth,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(6.dp)).clickable { onImage(img.fullUrl) },
+        )
+        val files = post.attachments.filter { !it.isImage }
+        for (f in files) AttachmentRow(f) { uri.openUri(Api.BASE + "forum.php?mod=attachment&aid=" + f.aid) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onReply) {
+                Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("回复")
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+}
+
+private fun stripHtmlLocal(s: String): String = runCatching { org.jsoup.Jsoup.parse(s).text() }.getOrDefault(s)
+
+@Composable
+private fun AttachmentRow(a: Attachment, onClick: () -> Unit) {
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.AttachFile, null)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(a.filename, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val price = a.price.toIntSafe()
+                Text(
+                    a.attachsize + (if (price > 0) " · 售价 $price" else "") + " · 下载 ${a.downloads}",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

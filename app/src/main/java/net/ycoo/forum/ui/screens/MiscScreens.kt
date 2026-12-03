@@ -1,0 +1,163 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package net.ycoo.forum.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import kotlinx.coroutines.launch
+import net.ycoo.forum.data.RankUser
+import net.ycoo.forum.data.Repo
+import net.ycoo.forum.data.SignInfo
+import net.ycoo.forum.data.SignRank
+import net.ycoo.forum.ui.Avatar
+import net.ycoo.forum.ui.BackBar
+import net.ycoo.forum.ui.EmptyBox
+import net.ycoo.forum.ui.ErrorBox
+import net.ycoo.forum.ui.Load
+import net.ycoo.forum.ui.LoadingBox
+import net.ycoo.forum.ui.Routes
+import net.ycoo.forum.ui.friendly
+
+class SignVm : ViewModel() {
+    var info by mutableStateOf<SignInfo?>(null); private set
+    var op by mutableStateOf("today"); private set
+    var rank by mutableStateOf<Load<List<SignRank>>>(Load.Loading); private set
+    var signing by mutableStateOf(false); private set
+    var toast by mutableStateOf<String?>(null)
+
+    fun load() {
+        viewModelScope.launch { runCatching { info = Repo.signInfo() }.onFailure { toast = it.friendly() } }
+        loadRank(op)
+    }
+    fun loadRank(o: String) {
+        op = o; rank = Load.Loading
+        viewModelScope.launch { rank = runCatching { Repo.signRank(o) }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
+    }
+    fun doSign() {
+        if (signing) return; signing = true
+        viewModelScope.launch {
+            toast = runCatching { Repo.sign() }.getOrElse { it.friendly() }
+            runCatching { info = Repo.signInfo() }
+            signing = false
+        }
+    }
+}
+
+@Composable
+fun SignScreen(nav: NavController, vm: SignVm = viewModel()) {
+    LaunchedEffect(Unit) { vm.load() }
+    val snack = remember { SnackbarHostState() }
+    LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
+    Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = { BackBar(nav, "签到") }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            val s = vm.info
+            Card(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (s?.signed == true) "今日已签到" else "今天还没签到", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (s != null) {
+                            val parts = listOfNotNull(
+                                s.level.ifEmpty { null },
+                                s.rank.ifEmpty { null }?.let { "今日排名 $it" },
+                                s.continuous.ifEmpty { null }?.let { "连续 $it 天" },
+                                s.total.ifEmpty { null }?.let { "累计 $it 天" },
+                            )
+                            if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (s?.signed == true) {
+                        Text("已签到", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Button(onClick = { vm.doSign() }, enabled = !vm.signing) { Text(if (vm.signing) "签到中…" else "签到") }
+                    }
+                }
+            }
+            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((k, label) in listOf("today" to "今日", "month" to "本月", "zong" to "总排行")) {
+                    FilterChip(selected = vm.op == k, onClick = { vm.loadRank(k) }, label = { Text(label) })
+                }
+            }
+            when (val r = vm.rank) {
+                Load.Loading -> LoadingBox()
+                is Load.Err -> ErrorBox(r.message, onRetry = { vm.loadRank(vm.op) })
+                is Load.Ok -> if (r.data.isEmpty()) EmptyBox("暂无数据") else LazyColumn {
+                    itemsIndexed(r.data) { i, row ->
+                        ListItem(
+                            leadingContent = { Text("${i + 1}", Modifier.width(28.dp), fontWeight = FontWeight.Bold) },
+                            headlineContent = { Text(row.user) },
+                            supportingContent = { if (row.detail.isNotEmpty()) Text(row.detail) },
+                            trailingContent = { Text(row.time, style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+class RankVm : ViewModel() {
+    var state by mutableStateOf<Load<List<RankUser>>>(Load.Loading); private set
+    init { load() }
+    fun load() {
+        state = Load.Loading
+        viewModelScope.launch { state = runCatching { Repo.rankUsers() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
+    }
+}
+
+@Composable
+fun RankScreen(nav: NavController, vm: RankVm = viewModel()) {
+    Scaffold(topBar = { BackBar(nav, "积分排行") }) { pad ->
+        Box(Modifier.padding(pad)) {
+            when (val s = vm.state) {
+                Load.Loading -> LoadingBox()
+                is Load.Err -> ErrorBox(s.message, onRetry = { vm.load() })
+                is Load.Ok -> if (s.data.isEmpty()) EmptyBox("暂无数据") else LazyColumn {
+                    itemsIndexed(s.data, key = { _, u -> u.uid }) { i, u ->
+                        ListItem(
+                            leadingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text("${i + 1}", Modifier.width(28.dp), fontWeight = FontWeight.Bold); Avatar(u.uid, 36.dp) } },
+                            headlineContent = { Text(u.name) },
+                            trailingContent = { Text(u.value) },
+                            modifier = Modifier.clickable { nav.navigate(Routes.user(u.uid)) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
