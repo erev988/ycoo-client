@@ -509,6 +509,10 @@ object Repo {
                 forum = PUA.replace(guideForum(box), "").trim(),
                 author = box.selectFirst(".top_user")?.text()?.trim().orEmpty(),
                 time = box.selectFirst(".f_d")?.text()?.trim().orEmpty(),
+                images = box.select("img").mapNotNull { it.attr("src").takeIf { u -> u.isNotBlank() } }
+                    .filter { it.contains("data/attachment") }
+                    .map { if (it.startsWith("http")) it else Api.BASE + it.removePrefix("./") }
+                    .distinct().take(3),
             )
         }
     }
@@ -541,6 +545,7 @@ data class GuideThread(
     val forum: String,
     val author: String,
     val time: String,
+    val images: List<String> = emptyList(),
 )
 
 /** 去掉导读/列表标题里的字体图标（私用区字符）与图标元素，避免显示成空白方块 */

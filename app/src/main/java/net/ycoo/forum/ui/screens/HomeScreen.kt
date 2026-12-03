@@ -2,6 +2,8 @@
 
 package net.ycoo.forum.ui.screens
 
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -161,6 +163,18 @@ private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
         if (g.summary.isNotBlank()) {
             Spacer(Modifier.height(5.dp))
             Text(g.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (g.images.isNotEmpty()) {
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (url in g.images.take(3)) AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.weight(1f).height(120.dp).clip(RoundedCornerShape(10.dp)).background(extra.sunken),
+                )
+                repeat(3 - g.images.take(3).size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }
