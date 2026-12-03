@@ -2,14 +2,16 @@ package net.ycoo.forum
 
 import android.app.Application
 import net.ycoo.forum.data.Api
+import net.ycoo.forum.ui.theme.ThemeController
 
 /**
- * 应用入口：初始化网络层（OkHttp + 持久化 Cookie）。
- * Cookie 从本地读回后，已登录用户下次启动仍是登录态；Session 状态由任意接口返回刷新。
+ * 应用入口：初始化网络层（OkHttp + 持久化 Cookie）与主题偏好（配色/深色模式）。
  */
 class YcooApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Api.init(this)
+        ThemeController.init(this)
+        ThemeController.attach(this)
     }
 }

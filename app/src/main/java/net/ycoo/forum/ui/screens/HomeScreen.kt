@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,7 +96,7 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
 
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxSize().background(extra.background),
+        modifier = Modifier.fillMaxSize().background(extra.background).statusBarsPadding(),
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
         item(key = "hero") { HeroHeader(nav) }
@@ -172,7 +173,7 @@ private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 @Composable
 private fun HotCard(rank: Int, item: HotItem, onClick: () -> Unit) {
     val extra = LocalYcooExtra.current
-    AppCard(modifier = Modifier.width(200.dp), onClick = onClick, contentPadding = PaddingValues(14.dp)) {
+    AppCard(modifier = Modifier.width(200.dp).height(104.dp), onClick = onClick, contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(22.dp).clip(RoundedCornerShape(7.dp))

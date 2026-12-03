@@ -77,7 +77,8 @@ object Repo {
 
     suspend fun newThreads(fids: List<String>, start: Int, limit: Int = 20): List<ThreadItem> {
         val r = Api.mobile("newthreads", mapOf("fids" to fids.joinToString(","), "start" to start.toString(), "limit" to limit.toString()))
-        return r.list<ThreadItem>("data")
+        // 过滤掉接口混进来的空壳记录（只有 tid/fid、无标题），它们点开是 404（实测 2026-12）
+        return r.list<ThreadItem>("data").filter { it.tid.isNotBlank() && it.subject.isNotBlank() }
     }
 
     /** 全部版块 fid（配合 newthreads 做全站最新信息流，API.md §2.7）。 */

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.MilitaryTech
@@ -191,6 +192,7 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
 
             SectionHeader("更多", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
             MenuGroup {
+                MenuRow(Icons.Default.Palette, "外观（配色 / 深色）") { nav.navigate("theme") }
                 webEntries.forEach { e ->
                     MenuRow(e.first, e.second) { nav.navigate(Routes.web(net.ycoo.forum.data.Api.BASE + e.third, e.second)) }
                 }

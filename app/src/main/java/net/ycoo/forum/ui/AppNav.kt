@@ -51,6 +51,7 @@ import net.ycoo.forum.ui.screens.RankScreen
 import net.ycoo.forum.ui.screens.SearchScreen
 import net.ycoo.forum.ui.screens.SignScreen
 import net.ycoo.forum.ui.screens.ThreadScreen
+import net.ycoo.forum.ui.screens.ThemeScreen
 import net.ycoo.forum.ui.screens.WebScreen
 
 /** 底部四个主标签 */
@@ -161,6 +162,7 @@ fun AppRoot() {
                     composable(Routes.SEARCH) { SearchScreen(nav) }
                     composable("sign") { SignScreen(nav) }
                     composable("rank") { RankScreen(nav) }
+                    composable("theme") { ThemeScreen(nav) }
                 }
 
                 if (showBar) {
@@ -177,7 +179,8 @@ fun AppRoot() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(bottom = 14.dp),
+                            .padding(horizontal = 22.dp)
+                            .padding(bottom = 12.dp),
                     )
                 }
             }

@@ -47,7 +47,8 @@ object Api {
 
     private suspend fun exec(req: Request): String = withContext(Dispatchers.IO) {
         client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw ApiException("HTTP ${resp.code}")
+            if (resp.code == 404) throw ApiException("帖子不存在或已被删除", "404")
+            if (!resp.isSuccessful) throw ApiException("网络错误（HTTP ${resp.code}）", resp.code.toString())
             resp.body?.string() ?: ""
         }
     }
