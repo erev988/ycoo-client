@@ -404,7 +404,48 @@ object Repo {
     }
 
     suspend fun follow(uid: String): String = spacecp("follow", uid, mapOf("followsubmit" to "1"))
-    suspend fun addFriend(uid: String): String = spacecp("friend", uid, mapOf("addsubmit" to "1", "gid" to "1"))
+    suspend fun addFriend(uid: String): String = spacecp("friend", uid, mapOf("op" to "request"))
     suspend fun blockUser(uid: String): String = spacecp("blacklist", uid, mapOf("addsubmit" to "1"))
 
+    /**
+     * 首页「最新」：直接解析导读页（forum.php?mod=guide&view=new）。
+     * 每条都带版块名，避免 newthreads 无 fid 导致版块时有时无（实测 2026-12）。
+     */
+    suspend fun guideThreads(page: Int): List<GuideThread> {
+        val html = Api.getText("forum.php?mod=guide&view=new&mobile=2&page=$page")
+        val doc = Jsoup.parse(html, Api.BASE)
+        return doc.select(".mmlist_li_box").mapNotNull { box ->
+            val a = box.selectFirst("h2 a[href*=thread-]") ?: return@mapNotNull null
+            val tid = Regex("thread-(\\d+)-").find(a.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
+            val title = a.text().trim().ifBlank { return@mapNotNull null }
+            GuideThread(
+                tid = tid,
+                title = title,
+                summary = box.selectFirst("a.f_b")?.text()?.trim().orEmpty(),
+                forum = guideForum(box),
+                author = box.selectFirst(".top_user")?.text()?.trim().orEmpty(),
+                time = box.selectFirst(".f_d")?.text()?.trim().orEmpty(),
+            )
+        }
+    }
+
+
 }
+/** 导读页条目（自带版块名，供首页最新流使用） */
+data class GuideThread(
+    val tid: String,
+    val title: String,
+    val summary: String,
+    val forum: String,
+    val author: String,
+    val time: String,
+)
+
+private fun guideForum(box: org.jsoup.nodes.Element): String {
+    val scope = box.parent()
+    val a = scope?.selectFirst("a[href*=forum-]")
+        ?: box.previousElementSibling()?.selectFirst("a[href*=forum-]")
+        ?: scope?.previousElementSibling()?.selectFirst("a[href*=forum-]")
+    return a?.text()?.trim().orEmpty()
+}
+

@@ -45,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
 import net.ycoo.forum.data.Forum
+import net.ycoo.forum.data.GuideThread
 import net.ycoo.forum.data.HotItem
 import net.ycoo.forum.data.Repo
 import net.ycoo.forum.data.ThreadItem
@@ -68,16 +69,10 @@ class HomeVm : ViewModel() {
     var forums by mutableStateOf<Map<String, Forum>>(emptyMap()); private set
     var tidForum by mutableStateOf<Map<String, String>>(emptyMap()); private set
 
-    val latest = paged<ThreadItem>({ it.tid }) { page ->
-        if (forums.isEmpty()) forums = Repo.forumIndex().forums
-        if (page == 1) runCatching { tidForum = Repo.tidForumMap() }
-        val fids = forums.keys.filter { it != "140" }.toList() // 屏蔽灌水区(140)，不提供开关
-        val list = Repo.newThreads(fids, (page - 1) * 20, 20)
+    val latest = paged<GuideThread>({ it.tid }) { page ->
+        val list = Repo.guideThreads(page).filter { it.forum != "灌水区" }
         list to list.isNotEmpty()
     }
-
-    fun forumNameOf(t: ThreadItem): String =
-        forums[t.fid]?.name?.takeIf { it.isNotBlank() } ?: tidForum[t.tid].orEmpty()
 
     init { loadHot(); latest.refresh() }
 
@@ -129,11 +124,35 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
             p.firstError != null && p.items.isEmpty() -> item { ErrorBox(p.firstError!!, onRetry = { p.refresh() }, modifier = Modifier.fillMaxWidth().height(220.dp)) }
             else -> {
                 if (p.items.isEmpty()) item { EmptyBox("暂无帖子") }
-                items(p.items, key = { it.tid }) { t ->
-                    ThreadCard(t, forumName = vm.forumNameOf(t)) { nav.navigate(Routes.thread(t.tid)) }
+                items(p.items, key = { it.tid }) { g ->
+                    GuideCard(g) { nav.navigate(Routes.thread(g.tid)) }
                 }
                 item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
+    val extra = LocalYcooExtra.current
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(g.forum.ifBlank { "论坛" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            Spacer(Modifier.width(8.dp))
+            if (g.author.isNotBlank()) {
+                Text(g.author, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            if (g.time.isNotBlank()) Text(g.time, style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(decodeHtmlEntities(g.title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (g.summary.isNotBlank()) {
+            Spacer(Modifier.height(5.dp))
+            Text(g.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
