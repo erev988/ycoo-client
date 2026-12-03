@@ -168,6 +168,26 @@ object Repo {
     }
 
     /** 首页热门榜：comiis_app_portal pid=28（API.md §3.1） */
+    /** 首页「七日排行」：misc.php?mod=ranklist&type=thread&view=replies&orderby=week（实测 2026-12） */
+    suspend fun rankWeek(): List<HotItem> {
+        val out = LinkedHashMap<String, HotItem>()
+        for (ob in listOf("week", "thismonth")) {
+            runCatching {
+                val doc = Jsoup.parse(Api.getText("misc.php?mod=ranklist&type=thread&view=replies&orderby=$ob&mobile=2"), Api.BASE)
+                val links = doc.select(".comiis_ranklist_box_all a[href*=thread-], .comiis_ranklist_box a[href*=thread-]").ifEmpty { doc.select("a[href*=thread-]") }
+                for (a in links) {
+                    val tid = Regex("thread-(\\d+)-").find(a.attr("href"))?.groupValues?.get(1) ?: continue
+                    val t = ElementClean(a)
+                    if (t.isBlank() || t.length <= 1 || t.contains("签到")) continue
+                    if (tid !in out) out[tid] = HotItem(tid, t, "")
+                }
+            }
+            if (out.isNotEmpty()) break
+        }
+        if (out.isEmpty()) return hotList()
+        return out.values.take(20).toList()
+    }
+
     suspend fun hotList(): List<HotItem> {
         val raw = Api.getText("plugin.php?id=comiis_app_portal&pid=28&istab=yes&inajax=1")
         val html = raw.substringAfter("<![CDATA[", raw).substringBeforeLast("]]>")
@@ -472,7 +492,7 @@ private val PUA = Regex("[\\uE000-\\uF8FF]")
 private fun cleanGuideText(src: String): String =
     PUA.replace(Jsoup.parse(src).text(), "").trim()
 
-private fun ElementClean(e: org.jsoup.nodes.Element): String {
+fun ElementClean(e: org.jsoup.nodes.Element): String {
     val c = e.clone()
     c.select("i, .comiis_font, .f_f, .bg_a, .bg_del").remove()
     return PUA.replace(c.text(), "").replace(Regex("\\s+"), " ").trim()

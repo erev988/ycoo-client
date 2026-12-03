@@ -102,12 +102,12 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
             val top = hotState.data.take(10)
             if (top.isNotEmpty()) {
                 item(key = "rank_title") {
-                    SectionHeader("排行榜", subtitle = "全站热门", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp))
+                    SectionHeader("七日排行榜", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp))
                 }
                 item(key = "rank_list") {
                     AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                         top.forEachIndexed { i, item ->
-                            RankRow(rank = i + 1, title = decodeHtmlEntities(item.title)) { nav.navigate(Routes.thread(item.tid)) }
+                            RankRow(rank = i + 1, title = decodeHtmlEntities(item.title), extra = item.extra) { nav.navigate(Routes.thread(item.tid)) }
                             if (i < top.lastIndex) androidx.compose.material3.HorizontalDivider(color = extra.hairline)
                         }
                     }
@@ -158,15 +158,15 @@ private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RankRow(rank: Int, title: String, onClick: () -> Unit) {
-    val extra = LocalYcooExtra.current
+private fun RankRow(rank: Int, title: String, extra: String = "", onClick: () -> Unit) {
+    val extra2 = LocalYcooExtra.current
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
-                .background(if (rank <= 3) MaterialTheme.colorScheme.primary else extra.sunken),
+                .background(if (rank <= 3) MaterialTheme.colorScheme.primary else extra2.sunken),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -178,6 +178,10 @@ private fun RankRow(rank: Int, title: String, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(10.dp))
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (extra.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(extra, style = MaterialTheme.typography.labelSmall, color = extra2.faint, maxLines = 1)
+        }
     }
 }
 
