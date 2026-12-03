@@ -1,5 +1,11 @@
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.ui.theme.LocalYcooExtra
+import net.ycoo.forum.ui.components.SectionHeader
+import net.ycoo.forum.ui.components.AppCard
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,8 +127,9 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
     var confirmLogout by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = LocalYcooExtra.current.background,
         snackbarHost = { SnackbarHost(snack) },
-        topBar = { TopAppBar(title = { Text("我的") }) },
+        topBar = { TopAppBar(title = { Text("我的", fontWeight = FontWeight.Bold) }) },
     ) { pad ->
         if (!session.loggedIn) {
             Column(
@@ -139,74 +146,60 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
             return@Scaffold
         }
 
+        val extra = LocalYcooExtra.current
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.padding(pad).fillMaxSize().background(extra.background).verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth().clickable { nav.navigate(Routes.user(session.uid)) }.padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // 资料头卡片
+            AppCard(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                onClick = { nav.navigate(Routes.user(session.uid)) },
+                contentPadding = PaddingValues(18.dp),
             ) {
-                Avatar(session.uid, 64.dp)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(session.username, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    val group = stripHtml(vm.space?.group?.grouptitle ?: vm.perm?.grouptitle.orEmpty())
-                    if (group.isNotEmpty()) Text(group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-                    vm.space?.let {
-                        Text(
-                            "积分 ${it.credits} · 星币 ${it.extcredits4} · 经验 ${it.extcredits2}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(session.uid, 60.dp)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(session.username, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        val group = stripHtml(vm.space?.group?.grouptitle ?: vm.perm?.grouptitle.orEmpty())
+                        if (group.isNotEmpty()) Text(group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                        vm.space?.let {
+                            Text(
+                                "积分 ${it.credits} · 星币 ${it.extcredits4} · 经验 ${it.extcredits2}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = extra.faint,
+                            )
+                        }
                     }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = extra.faint)
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
             }
-            HorizontalDivider()
-            ListItem(
-                headlineContent = { Text("个人主页") },
-                leadingContent = { Icon(Icons.Default.AccountCircle, null) },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) },
-                modifier = Modifier.clickable { nav.navigate(Routes.user(session.uid)) },
-            )
-            HorizontalDivider()
-            mineEntries.forEach { e ->
-                ListItem(
-                    headlineContent = { Text(e.second) },
-                    leadingContent = { Icon(e.first, null) },
-                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) },
-                    modifier = Modifier.clickable { nav.navigate(Routes.myList(e.third)) },
-                )
+
+            SectionHeader("我的内容", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
+            MenuGroup {
+                MenuRow(Icons.Default.AccountCircle, "个人主页") { nav.navigate(Routes.user(session.uid)) }
+                mineEntries.forEach { e ->
+                    MenuRow(e.first, e.second) { nav.navigate(Routes.myList(e.third)) }
+                }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            ListItem(
-                headlineContent = { Text("每日签到") },
-                leadingContent = { Icon(Icons.Default.EditCalendar, null) },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) },
-                modifier = Modifier.clickable { nav.navigate("sign") },
-            )
-            ListItem(
-                headlineContent = { Text("积分排行") },
-                leadingContent = { Icon(Icons.Default.Leaderboard, null) },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) },
-                modifier = Modifier.clickable { nav.navigate("rank") },
-            )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            webEntries.forEach { e ->
-                ListItem(
-                    headlineContent = { Text(e.second) },
-                    leadingContent = { Icon(e.first, null) },
-                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) },
-                    modifier = Modifier.clickable { nav.navigate(Routes.web(net.ycoo.forum.data.Api.BASE + e.third, e.second)) },
-                )
+
+            SectionHeader("签到 · 排行", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
+            MenuGroup {
+                MenuRow(Icons.Default.EditCalendar, "每日签到") { nav.navigate("sign") }
+                MenuRow(Icons.Default.Leaderboard, "积分排行") { nav.navigate("rank") }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            ListItem(
-                headlineContent = { Text("退出登录") },
-                leadingContent = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) },
-                modifier = Modifier.clickable { confirmLogout = true },
-            )
-            Spacer(Modifier.height(24.dp))
+
+            SectionHeader("更多", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
+            MenuGroup {
+                webEntries.forEach { e ->
+                    MenuRow(e.first, e.second) { nav.navigate(Routes.web(net.ycoo.forum.data.Api.BASE + e.third, e.second)) }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            MenuGroup {
+                MenuRow(Icons.AutoMirrored.Filled.ExitToApp, "退出登录", danger = true) { confirmLogout = true }
+            }
         }
     }
 
@@ -218,5 +211,35 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
             confirmButton = { TextButton(onClick = { confirmLogout = false; vm.logout() }) { Text("退出") } },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("取消") } },
         )
+    }
+}
+
+@Composable
+private fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
+    AppCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 0.dp),
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun MenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val extra = LocalYcooExtra.current
+    val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = extra.faint, modifier = Modifier.size(18.dp))
     }
 }

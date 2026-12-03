@@ -2,6 +2,14 @@
 
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.ui.theme.LocalYcooExtra
+import net.ycoo.forum.ui.components.SectionHeader
+import net.ycoo.forum.ui.components.PillTabs
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -107,10 +115,11 @@ fun ForumScreen(nav: NavController, fid: String, vm: ForumVm = viewModel(key = "
     val ctx = LocalContext.current
     val p = vm.list
     Scaffold(
+        containerColor = LocalYcooExtra.current.background,
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
             TopAppBar(
-                title = { Text(vm.forum?.name ?: "版块") },
+                title = { Text(vm.forum?.name ?: "版块", fontWeight = FontWeight.Bold) },
                 navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
                 actions = {
                     IconButton(onClick = { nav.navigate(Routes.search()) }) { Icon(Icons.Default.Search, "搜索") }
@@ -129,13 +138,15 @@ fun ForumScreen(nav: NavController, fid: String, vm: ForumVm = viewModel(key = "
         },
         floatingActionButton = {
             if (session.loggedIn && vm.perm?.allowpost != "0") {
-                androidx.compose.material3.FloatingActionButton(onClick = { nav.navigate(Routes.post(fid)) }) {
-                    Icon(Icons.Default.Edit, "发帖")
-                }
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { nav.navigate(Routes.post(fid)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) { Icon(Icons.Default.Edit, "发帖") }
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad)) {
+        Column(Modifier.padding(pad).background(LocalYcooExtra.current.background)) {
             FilterBar(vm)
             when {
                 !p.loadedOnce && p.items.isEmpty() -> LoadingBox()
@@ -145,11 +156,10 @@ fun ForumScreen(nav: NavController, fid: String, vm: ForumVm = viewModel(key = "
                 else -> PullToRefreshBox(isRefreshing = p.refreshing, onRefresh = { p.refresh() }) {
                     val state = rememberLazyListState()
                     state.OnNearEnd { p.loadMore() }
-                    LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
                         if (vm.subForums.isNotEmpty()) {
-                            item { Text("子版块", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp)) }
+                            item { SectionHeader("子版块", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)) }
                             items(vm.subForums, key = { "s" + it.fid }) { f -> ForumRow(f) { nav.navigate(Routes.forum(f.fid, f.name)) } }
-                            item { HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant) }
                         }
                         if (p.items.isEmpty() && !p.loading) item { EmptyBox(if (session.loggedIn) "没有帖子" else "没有帖子，部分版块需要登录才能查看") }
                         items(p.items, key = { it.tid }) { t -> ThreadRow(t) { nav.navigate(Routes.thread(t.tid)) } }
@@ -163,26 +173,26 @@ fun ForumScreen(nav: NavController, fid: String, vm: ForumVm = viewModel(key = "
 
 @Composable
 private fun FilterBar(vm: ForumVm) {
-    val types = vm.types?.types.orEmpty()
-    Column {
-        androidx.compose.foundation.layout.Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (s in ThreadSort.entries) FilterChip(
-                selected = vm.sort == s && vm.typeid == null,
-                onClick = { vm.setFilter(s, null) },
-                label = { Text(s.label) },
-            )
-        }
-        if (types.isNotEmpty()) androidx.compose.foundation.layout.Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for ((id, name) in types) FilterChip(
-                selected = vm.typeid == id,
-                onClick = { vm.setFilter(ThreadSort.Default, if (vm.typeid == id) null else id) },
-                label = { Text(stripHtml(name)) },
+    val sorts = ThreadSort.entries
+    val sortLabels = sorts.map { it.label }
+    val selectedSort = sorts.indexOfFirst { it == vm.sort && vm.typeid == null }.let { if (it < 0) -1 else it }
+    val types = vm.types?.types.orEmpty().toList()
+    val typeLabels = listOf("全部") + types.map { stripHtml(it.second) }
+    val selectedType = if (vm.typeid == null) 0 else types.indexOfFirst { it.first == vm.typeid } + 1
+    Column(Modifier.padding(vertical = 6.dp)) {
+        PillTabs(
+            items = sortLabels,
+            selectedIndex = if (selectedSort < 0) -1 else selectedSort,
+            onSelect = { i -> vm.setFilter(sorts[i], null) },
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        if (types.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            PillTabs(
+                items = typeLabels,
+                selectedIndex = selectedType,
+                onSelect = { i -> vm.setFilter(ThreadSort.Default, if (i == 0) null else types[i - 1].first) },
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
     }

@@ -3,6 +3,7 @@
 package net.ycoo.forum.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,6 +82,9 @@ import net.ycoo.forum.ui.ListFooter
 import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.OnNearEnd
 import net.ycoo.forum.ui.Routes
+import net.ycoo.forum.ui.components.AppCard
+import net.ycoo.forum.ui.components.TagChip
+import net.ycoo.forum.ui.theme.LocalYcooExtra
 import net.ycoo.forum.ui.countText
 import net.ycoo.forum.ui.decodeHtmlEntities
 import net.ycoo.forum.ui.friendly
@@ -157,22 +162,28 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
             )
         },
         bottomBar = {
-            BottomAppBar {
-                Surface(
-                    onClick = { requireLogin { nav.navigate(Routes.reply(tid, fid = vm.info?.fid.orEmpty())) } },
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp).height(40.dp),
+            Surface(color = LocalYcooExtra.current.background) {
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Text(if (vm.info?.closed == "1") "帖子已关闭" else "说点什么…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Surface(
+                        onClick = { requireLogin { nav.navigate(Routes.reply(tid, fid = vm.info?.fid.orEmpty())) } },
+                        shape = RoundedCornerShape(22.dp),
+                        color = LocalYcooExtra.current.sunken,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Text(if (vm.info?.closed == "1") "帖子已关闭" else "说点什么…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                }
-                IconButton(onClick = { requireLogin { vm.like() } }) {
-                    Icon(Icons.Default.ThumbUp, "点赞", tint = if (vm.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = { requireLogin { vm.favorite() } }) {
-                    Icon(Icons.Default.Star, "收藏", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(onClick = { requireLogin { vm.like() } }) {
+                        Icon(Icons.Default.ThumbUp, "点赞", tint = if (vm.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { requireLogin { vm.favorite() } }) {
+                        Icon(Icons.Default.Star, "收藏", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         },
@@ -186,7 +197,11 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                 else -> PullToRefreshBox(isRefreshing = p.refreshing, onRefresh = { p.refresh() }) {
                     val state = rememberLazyListState()
                     state.OnNearEnd { p.loadMore() }
-                    LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = state,
+                        modifier = Modifier.fillMaxSize().background(LocalYcooExtra.current.background),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+                    ) {
                         vm.info?.let { info -> item(key = "head") { ThreadHeader(info, vm.reward) } }
                         items(p.items, key = { it.pid }) { post ->
                             PostItem(
@@ -209,17 +224,24 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
 
 @Composable
 private fun ThreadHeader(info: ThreadInfo, reward: String?) {
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Text(decodeHtmlEntities(info.subject), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "${countText(info.views)} 浏览 · ${countText(info.replies)} 回复 · ${info.recommend_add} 赞 · ${info.favtimes} 收藏",
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (reward != null) AssistChip(onClick = {}, label = { Text("悬赏 $reward") }, leadingIcon = { Icon(Icons.Default.Star, null) }, modifier = Modifier.padding(top = 6.dp))
-        if (info.price.toIntSafe() > 0 && info.special == "0") AssistChip(onClick = {}, label = { Text("付费主题 ${info.price} 星币") }, modifier = Modifier.padding(top = 6.dp))
+    val extra = LocalYcooExtra.current
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+        Text(decodeHtmlEntities(info.subject), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${countText(info.views)} 浏览 · ${countText(info.replies)} 回复 · ${info.recommend_add} 赞 · ${info.favtimes} 收藏",
+                style = MaterialTheme.typography.labelMedium, color = extra.faint,
+            )
+        }
+        if (reward != null || (info.price.toIntSafe() > 0 && info.special == "0")) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (reward != null) TagChip("悬赏 $reward")
+                if (info.price.toIntSafe() > 0 && info.special == "0") TagChip("付费主题 ${info.price} 星币")
+            }
+        }
     }
-    HorizontalDivider()
 }
 
 private val floorNames = listOf("", "楼主", "沙发", "板凳", "地板")
@@ -235,33 +257,44 @@ private fun PostItem(
     onPayWeb: () -> Unit,
 ) {
     val uri = LocalUriHandler.current
+    val extra = LocalYcooExtra.current
     val pos = post.position.toIntSafe()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    val isOp = pos == 1
+    AppCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+        highlight = isOp,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clickable(onClick = onUser)) { Avatar(post.authorid, 36.dp) }
+            Box(Modifier.clickable(onClick = onUser)) { Avatar(post.authorid, 34.dp) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).clickable(onClick = onUser)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(post.author.ifEmpty { "匿名" }, style = MaterialTheme.typography.titleSmall)
-                    if (isOwner && pos != 1) {
+                    if (isOwner && !isOp) {
                         Spacer(Modifier.width(6.dp))
-                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(4.dp)) {
-                            Text("楼主", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.labelSmall)
-                        }
+                        TagChip("楼主")
                     }
                 }
-                Text(relTime(post.dbdateline.toLongOrNull() ?: 0, post.dateline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(relTime(post.dbdateline.toLongOrNull() ?: 0, post.dateline), style = MaterialTheme.typography.labelSmall, color = extra.faint)
             }
-            Text(floorNames.getOrNull(pos)?.takeIf { it.isNotEmpty() } ?: "${pos}#", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                floorNames.getOrNull(pos)?.takeIf { it.isNotEmpty() } ?: "${pos}#",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isOp) MaterialTheme.colorScheme.primary else extra.faint,
+            )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         val msg = post.message
         if (msg.startsWith("付费主题")) {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stripHtmlLocal(msg), Modifier.weight(1f))
-                    TextButton(onClick = onPayWeb) { Text("去购买") }
-                }
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(extra.sunken)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stripHtmlLocal(msg), Modifier.weight(1f))
+                TextButton(onClick = onPayWeb) { Text("去购买") }
             }
         } else {
             HtmlContent(msg, onImageClick = onImage, onLockedClick = onLocked)
@@ -271,17 +304,16 @@ private fun PostItem(
         val extraImgs = post.imagelist.mapNotNull { byAid[it] }.filter { !msg.contains(it.attachment) }
         for (img in extraImgs) AsyncImage(
             model = img.fullUrl, contentDescription = img.filename, contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(6.dp)).clickable { onImage(img.fullUrl) },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { onImage(img.fullUrl) },
         )
         val files = post.attachments.filter { !it.isImage }
         for (f in files) AttachmentRow(f) { uri.openUri(Api.BASE + "forum.php?mod=attachment&aid=" + f.aid) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onReply) {
-                Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("回复")
+                Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("回复")
             }
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 private fun stripHtmlLocal(s: String): String = runCatching { org.jsoup.Jsoup.parse(s).text() }.getOrDefault(s)
