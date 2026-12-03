@@ -103,9 +103,6 @@ private val mineEntries = listOf(
     Triple(Icons.AutoMirrored.Filled.Comment, "我的回复", "replies"),
     Triple(Icons.Default.Star, "收藏的帖子", "favthreads"),
     Triple(Icons.Default.Bookmarks, "收藏的版块", "favforums"),
-    Triple(Icons.Default.Notifications, "提醒", "notes"),
-    Triple(Icons.Default.Mail, "私信", "pms"),
-    Triple(Icons.Default.Campaign, "公共消息", "public"),
 )
 
 
@@ -158,7 +155,7 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
                 contentPadding = PaddingValues(18.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(session.uid, 60.dp)
+                    Avatar(session.uid, 60.dp, session.username)
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(session.username, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

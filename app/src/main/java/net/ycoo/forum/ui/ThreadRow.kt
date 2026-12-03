@@ -54,7 +54,7 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
                     Icon(Icons.Rounded.PushPin, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             } else {
-                Avatar(t.authorid, 24.dp)
+                Avatar(t.authorid, 24.dp, t.author)
             }
             Spacer(Modifier.width(8.dp))
             Text(

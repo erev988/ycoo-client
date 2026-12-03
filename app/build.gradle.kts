@@ -20,8 +20,8 @@ android {
         applicationId = "net.ycoo.forum"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     buildTypes {
@@ -64,6 +64,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.jsoup)
     implementation(libs.coil.compose)
+    implementation("io.coil-kt:coil-svg:2.7.0")
     implementation(libs.androidx.webkit)
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)

@@ -155,6 +155,7 @@ fun HtmlContent(
     onImageClick: (String) -> Unit,
     onLockedClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    compactImages: Boolean = false,
 ) {
     val linkColor = MaterialTheme.colorScheme.primary
     val blocks = remember(html, linkColor) { runCatching { parseHtml(html, linkColor) }.getOrElse { listOf(Block.Text(AnnotatedString(stripHtml(html)))) } }
@@ -162,13 +163,14 @@ fun HtmlContent(
         for (b in blocks) when (b) {
             is Block.Text -> SelectionContainer { Text(b.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 2.dp)) }
             is Block.Image -> if (b.smiley) {
-                AsyncImage(model = b.url, contentDescription = null, modifier = Modifier.padding(2.dp).width(28.dp))
+                AsyncImage(model = b.url, contentDescription = null, modifier = Modifier.padding(2.dp).width(if (compactImages) 20.dp else 28.dp))
             } else {
                 AsyncImage(
                     model = b.url,
                     contentDescription = "图片",
                     contentScale = ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 48.dp, max = 1600.dp)
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        .heightIn(min = 40.dp, max = if (compactImages) 96.dp else 1600.dp)
                         .clip(RoundedCornerShape(6.dp)).clickable { onImageClick(b.url) },
                 )
             }

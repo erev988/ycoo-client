@@ -74,7 +74,7 @@ class HomeVm : ViewModel() {
             val idx = Repo.forumIndex()
             forums = idx.forums
         }
-        val fids = forums.keys.toList()
+        val fids = forums.keys.filter { it != "140" }.toList() // 屏蔽灌水区(140)，不提供开关
         val list = Repo.newThreads(fids, (page - 1) * 20, 20)
         list to list.isNotEmpty()
     }

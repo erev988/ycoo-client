@@ -2,6 +2,9 @@
 
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.ui.Reactions
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.StarBorder
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -99,6 +102,7 @@ class ThreadVm : ViewModel() {
     var reverse by mutableStateOf(false); private set
     var toast by mutableStateOf<String?>(null)
     var liked by mutableStateOf(false); private set
+    var faved by mutableStateOf(false); private set
 
     val posts = paged<Post>({ it.pid }) { page ->
         val r = Repo.viewThread(tid, page, if (onlyAuthor) info?.authorid else null, reverse)
@@ -108,16 +112,49 @@ class ThreadVm : ViewModel() {
         r.posts to more
     }
 
-    fun start(id: String) { if (tid == id) return; tid = id; posts.refresh() }
+    fun start(id: String) {
+        if (tid == id) return
+        tid = id
+        liked = Reactions.isLiked(id)
+        faved = Reactions.isFaved(id)
+        posts.refresh()
+    }
     fun toggleAuthor() { onlyAuthor = !onlyAuthor; posts.refresh() }
     fun toggleReverse() { reverse = !reverse; posts.refresh() }
 
-    fun like() = viewModelScope.launch {
-        runCatching { Repo.recommend(tid) }.onSuccess { liked = true; toast = "已点赞" }.onFailure { toast = it.friendly() }
+    fun like() {
+        if (liked) { toast = "已点过赞"; return }
+        viewModelScope.launch {
+            runCatching { Repo.recommend(tid) }
+                .onSuccess { liked = true; Reactions.setLiked(tid, true); toast = "已点赞" }
+                .onFailure {
+                    val msg = it.message.orEmpty()
+                    if (msg.contains("已经") || msg.contains("重复") || msg.contains("评价过")) {
+                        liked = true; Reactions.setLiked(tid, true); toast = "已点过赞"
+                    } else toast = it.friendly()
+                }
+        }
     }
 
     fun favorite() = viewModelScope.launch {
-        toast = runCatching { Repo.favThread(tid) }.fold({ "已收藏" }, { it.friendly() })
+        if (faved) {
+            val favid = runCatching { Repo.myFavThreads(1).firstOrNull { it.id == tid }?.favid }.getOrNull()
+            if (favid != null) {
+                runCatching { Repo.unFavorite(favid) }
+                    .onSuccess { faved = false; Reactions.setFaved(tid, false); toast = "已取消收藏" }
+                    .onFailure { toast = it.friendly() }
+            } else {
+                faved = false; Reactions.setFaved(tid, false); toast = "已取消收藏"
+            }
+        } else {
+            runCatching { Repo.favThread(tid) }
+                .onSuccess { faved = true; Reactions.setFaved(tid, true); toast = "已收藏" }
+                .onFailure {
+                    val msg = it.message.orEmpty()
+                    if (msg.contains("已经") || msg.contains("收藏过")) { faved = true; Reactions.setFaved(tid, true); toast = "已收藏" }
+                    else toast = it.friendly()
+                }
+        }
     }
 }
 
@@ -179,10 +216,18 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                     }
                     Spacer(Modifier.width(6.dp))
                     IconButton(onClick = { requireLogin { vm.like() } }) {
-                        Icon(Icons.Default.ThumbUp, "点赞", tint = if (vm.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            if (vm.liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                            "点赞",
+                            tint = if (vm.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     IconButton(onClick = { requireLogin { vm.favorite() } }) {
-                        Icon(Icons.Default.Star, "收藏", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            if (vm.faved) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            "收藏",
+                            tint = if (vm.faved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -265,7 +310,7 @@ private fun PostItem(
         highlight = isOp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clickable(onClick = onUser)) { Avatar(post.authorid, 34.dp) }
+            Box(Modifier.clickable(onClick = onUser)) { Avatar(post.authorid, 34.dp, post.author) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).clickable(onClick = onUser)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

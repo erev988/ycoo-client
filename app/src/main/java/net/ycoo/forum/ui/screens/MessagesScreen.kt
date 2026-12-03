@@ -2,6 +2,7 @@
 
 package net.ycoo.forum.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -15,9 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -30,11 +29,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import net.ycoo.forum.data.Session
 import net.ycoo.forum.ui.Routes
+import net.ycoo.forum.ui.components.PillTabs
+import net.ycoo.forum.ui.theme.LocalYcooExtra
 
 @Composable
 fun MessagesScreen(nav: NavController) {
@@ -42,8 +44,12 @@ fun MessagesScreen(nav: NavController) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val kinds = listOf("pms", "notes", "public")
     val titles = listOf("私信", "提醒", "公共消息")
+    val extra = LocalYcooExtra.current
 
-    Scaffold(topBar = { TopAppBar(title = { Text("消息") }) }) { pad ->
+    Scaffold(
+        containerColor = extra.background,
+        topBar = { TopAppBar(title = { Text("消息", fontWeight = FontWeight.Bold) }) },
+    ) { pad ->
         if (!session.loggedIn) {
             Column(
                 Modifier.padding(pad).fillMaxSize().padding(32.dp),
@@ -58,10 +64,13 @@ fun MessagesScreen(nav: NavController) {
             }
             return@Scaffold
         }
-        Column(Modifier.padding(pad)) {
-            PrimaryTabRow(selectedTabIndex = tab) {
-                titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
-            }
+        Column(Modifier.padding(pad).fillMaxSize().background(extra.background)) {
+            PillTabs(
+                items = titles,
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
             val kind = kinds[tab]
             val vm: MyListVm = viewModel(key = "msg_$kind")
             LaunchedEffect(kind) { vm.start(kind) }

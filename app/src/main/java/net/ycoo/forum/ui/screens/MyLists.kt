@@ -2,6 +2,11 @@
 
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.ui.theme.LocalYcooExtra
+import net.ycoo.forum.ui.components.TagChip
+import net.ycoo.forum.ui.components.AppCard
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,20 +144,20 @@ fun MyListBody(nav: NavController, vm: MyListVm, modifier: Modifier = Modifier) 
             else -> PullToRefreshBox(isRefreshing = p.refreshing, onRefresh = { p.refresh() }) {
                 val state = rememberLazyListState()
                 state.OnNearEnd { p.loadMore() }
-                LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+                LazyColumn(state = state, modifier = Modifier.fillMaxSize().background(LocalYcooExtra.current.background), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
                     if (p.items.isEmpty()) item { EmptyBox("这里还没有内容") }
                     items(p.items, key = { it.key }) { row ->
                         when (row) {
                             is MyRow.Thread -> ThreadRow(row.t) { nav.navigate(Routes.thread(row.t.tid)) }
-                            is MyRow.Fav -> FavRow(row.f, nav) { vm.unfav(row.f) }
-                            is MyRow.Note -> NoteRow(row.n, nav)
-                            is MyRow.Pm -> PmRow(row.p, nav)
-                            is MyRow.Pub -> ListItem(
-                                headlineContent = { Text(stripHtml(row.p.message)) },
-                                supportingContent = { Text("${row.p.author} · ${relTime(row.p.dateline.toLongOrNull() ?: 0)}") },
-                            )
+                            is MyRow.Fav -> AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { FavRow(row.f, nav) { vm.unfav(row.f) } }
+                            is MyRow.Note -> AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) { NoteRow(row.n, nav) }
+                            is MyRow.Pm -> AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { PmRow(row.p, nav) }
+                            is MyRow.Pub -> AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                                Text(stripHtml(row.p.message), style = MaterialTheme.typography.bodyMedium)
+                                Spacer(Modifier.height(4.dp))
+                                Text("${row.p.author} · ${relTime(row.p.dateline.toLongOrNull() ?: 0)}", style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
+                            }
                         }
-                        if (row !is MyRow.Thread) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
                     item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
                 }
@@ -183,12 +188,13 @@ private fun FavRow(f: FavItem, nav: NavController, onUnfav: () -> Unit) {
 
 @Composable
 private fun NoteRow(n: NoteItem, nav: NavController) {
-    Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (n.new == "1") { Badge { Text("新") }; Spacer(Modifier.width(6.dp)) }
-            Text(relTime(n.dateline.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (n.new == "1") { TagChip("新"); Spacer(Modifier.width(6.dp)) }
+            Text(relTime(n.dateline.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
         }
-        HtmlContent(n.note, onImageClick = { nav.navigate(Routes.image(it)) })
+        Spacer(Modifier.height(4.dp))
+        HtmlContent(n.note, onImageClick = { nav.navigate(Routes.image(it)) }, compactImages = true)
     }
 }
 
@@ -197,7 +203,7 @@ private fun PmRow(p: PmItem, nav: NavController) {
     val other = p.touid.ifEmpty { p.msgfromid }
     val name = p.tousername.ifEmpty { p.msgfrom }
     ListItem(
-        leadingContent = { Avatar(other, 40.dp) },
+        leadingContent = { Avatar(other, 40.dp, name) },
         headlineContent = { Text(name + if (p.isnew == "1") "  · 新" else "") },
         supportingContent = { Text(stripHtml(p.message), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         trailingContent = { Text(relTime(p.lastdateline.ifEmpty { p.dateline }.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall) },

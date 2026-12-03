@@ -128,18 +128,6 @@ fun LazyListState.OnNearEnd(threshold: Int = 4, onNearEnd: () -> Unit) {
     }
 }
 
-@Composable
-fun Avatar(uid: String, size: Dp = 36.dp) {
-    AsyncImage(
-        model = avatarUrl(uid),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.size(size).clip(CircleShape),
-    )
-}
-
-/** Discuz 头像地址：uc_server/avatar.php 会 302 到真实文件或默认头像 */
-fun avatarUrl(uid: String, size: String = "middle") = "https://ycoo.net/uc_server/avatar.php?uid=$uid&size=$size"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
