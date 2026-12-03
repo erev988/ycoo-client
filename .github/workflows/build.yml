@@ -8,7 +8,7 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -18,8 +18,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # 用运行器预装的 Android SDK，手动接受许可并补齐 platform/build-tools。
+      # 不用 android-actions/setup-android：其 --licenses 自动接受在较新 cmdline-tools 下会卡住失败。
+      - name: Android SDK licenses & packages
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          [ -d "$SDK" ] || SDK=/usr/local/lib/android/sdk
+          echo "Using SDK at $SDK"
+          SM="$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort | tail -1)"
+          echo "sdkmanager: $SM"
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          echo "sdk.dir=$SDK" > local.properties
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
