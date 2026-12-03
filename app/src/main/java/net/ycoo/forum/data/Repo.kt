@@ -177,10 +177,14 @@ object Repo {
         for (li in doc.select(".comiis_mh_list19 li")) {
             val a = li.selectFirst("a[href*=thread-]") ?: continue
             val tid = Regex("thread-(\\d+)-").find(a.attr("href"))?.groupValues?.get(1) ?: continue
-            val title = ElementClean(a)
-            if (title.isBlank()) continue
             val extra = li.selectFirst(".f_d")?.text()?.trim().orEmpty()
             if (extra.isBlank() || !extra.contains("人在看")) continue
+            // 标题里可能带序号和"N人在看"，去掉，避免与右侧计数重复
+            val title = ElementClean(a)
+                .replace(Regex("[\\d,，]+\\s*人在看"), "")
+                .replace(Regex("^\\s*\\d+[.、]?\\s*"), "")
+                .trim()
+            if (title.isBlank()) continue
             out[tid] = HotItem(tid, title, extra)
         }
         return out.values.toList()

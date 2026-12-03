@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,12 +55,15 @@ fun MoreScreen(nav: NavController, kind: String) {
     val extra = LocalYcooExtra.current
     var rows by remember(kind) { mutableStateOf<List<PageRow>?>(null) }
     var error by remember(kind) { mutableStateOf<String?>(null) }
+    var refreshing by remember(kind) { mutableStateOf(false) }
+    var reloadKey by remember(kind) { mutableStateOf(0) }
 
-    LaunchedEffect(kind) {
-        rows = null; error = null
+    LaunchedEffect(kind, reloadKey) {
+        if (!refreshing) rows = null; error = null
         runCatching { Repo.pageRows(meta.second) }
             .onSuccess { rows = it }
             .onFailure { error = it.friendly() }
+        refreshing = false
     }
 
     Scaffold(containerColor = extra.background, topBar = { BackBar(nav, meta.first) }) { pad ->
@@ -68,7 +72,8 @@ fun MoreScreen(nav: NavController, kind: String) {
                 error != null -> ErrorBox(error!!, onRetry = { error = null; rows = null })
                 rows == null -> LoadingBox()
                 rows!!.isEmpty() -> EmptyBox("暂无内容")
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                else -> PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; reloadKey++ }, modifier = Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(rows!!, key = { it.title }) { r ->
                         val isThread = r.href.contains("thread-")
                         AppCard(
@@ -83,6 +88,7 @@ fun MoreScreen(nav: NavController, kind: String) {
                         }
                     }
                     item { Spacer(Modifier.height(16.dp)) }
+                }
                 }
             }
         }

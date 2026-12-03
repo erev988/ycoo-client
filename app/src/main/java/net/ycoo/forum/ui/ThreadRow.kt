@@ -1,5 +1,6 @@
 package net.ycoo.forum.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,13 +90,15 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
 
         if (hasImg) {
             Spacer(Modifier.height(9.dp))
+            val extra2 = LocalYcooExtra.current
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val imgs = t.attachmentImagePreviewList.take(3)
                 for (img in imgs) AsyncImage(
                     model = Api.BASE + "data/attachment/forum/" + img.attachment,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(10.dp)),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.weight(1f).height(120.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(extra2.sunken),
                 )
                 repeat(3 - imgs.size) { Spacer(Modifier.weight(1f)) }
             }

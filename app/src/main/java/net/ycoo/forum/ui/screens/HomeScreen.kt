@@ -29,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +77,8 @@ class HomeVm : ViewModel() {
 
     init { loadHot(); latest.refresh() }
 
+    fun refreshAll() { loadHot(); latest.refresh() }
+
     fun loadHot() {
         hot = Load.Loading
         viewModelScope.launch { hot = runCatching { Repo.rankSeven() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
@@ -89,6 +92,11 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
     val state = rememberLazyListState()
     state.OnNearEnd { p.loadMore() }
 
+    PullToRefreshBox(
+        isRefreshing = p.refreshing,
+        onRefresh = { vm.refreshAll() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().background(extra.background).statusBarsPadding(),
@@ -131,8 +139,8 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
             }
         }
     }
+    }
 }
-
 
 @Composable
 private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
