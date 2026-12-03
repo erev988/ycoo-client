@@ -465,22 +465,38 @@ object Repo {
         }
         val doc = Jsoup.parse(Api.getText(path), Api.BASE)
         val out = ArrayList<PageRow>()
-        fun add(t: String, d: String) {
+        fun add(t: String, d: String, href: String = "") {
             val tt = t.trim(); if (tt.length !in 2..60) return
             if (out.any { it.title == tt }) return
-            out.add(PageRow(tt, d.trim(), ""))
+            out.add(PageRow(tt, d.trim(), href))
         }
         when (kind) {
             "medal" -> for (t in doc.select(".tit")) {
                 add(ElementClean(t), t.parent()?.selectFirst(".txt, .f_d")?.let { ElementClean(it) }.orEmpty())
             }
-            "task", "magic" -> for (t in doc.select(".post_tit")) {
+            "task" -> for (t in doc.select(".post_tit")) {
                 val row = t.closest("li") ?: t.parent()
                 val title = ElementClean(t)
                 val desc = row?.text()?.replace(title, "")?.trim()?.take(60).orEmpty()
-                add(title, desc)
+                val id = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("task") && it.attr("href").contains("id=") }?.attr("href")
+                    ?.let { Regex("id=(\\d+)").find(it)?.groupValues?.get(1) }
+                add(title, desc, if (id != null) "home.php?mod=task&do=apply&id=$id&mobile=2" else "")
             }
-            "group" -> for (t in doc.select(".comiis_tm")) add(ElementClean(t), "")
+            "magic" -> for (t in doc.select(".post_tit")) {
+                val row = t.closest("li") ?: t.parent()
+                val title = ElementClean(t)
+                val desc = row?.text()?.replace(title, "")?.trim()?.take(60).orEmpty()
+                val mid = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("mid=") }?.attr("href")
+                    ?.let { Regex("mid=(\\d+)").find(it)?.groupValues?.get(1) }
+                add(title, desc, if (mid != null) "home.php?mod=magic&action=shop&operation=buy&mid=$mid&mobile=2" else "")
+            }
+            "group" -> for (t in doc.select(".comiis_tm")) {
+                val row = t.closest("li") ?: t.parent()
+                val join = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("action=join") }?.attr("href")
+                val fid = (join ?: row?.selectFirst("a[href^=forum-]")?.attr("href"))
+                    ?.let { Regex("(?:fid=|forum-)(\\d+)").find(it)?.groupValues?.get(1) }
+                add(ElementClean(t), "", if (fid != null) "forum.php?mod=group&action=join&fid=$fid&mobile=2" else "")
+            }
             else -> {
                 for (a in doc.select("a[href*=mod=spacecp], a[href*=mod=task], a[href*=mod=medal], a[href*=mod=magic]")) add(ElementClean(a), "")
             }
@@ -504,6 +520,34 @@ object Repo {
             out[t] = PageRow(t, "", href)
         }
         return out.values.take(80).toList()
+    }
+
+    /** 执行一个页面内的动作链接（自动补 formhash），返回站点提示或通用结果 */
+    suspend fun runAction(url: String): String {
+        var u = url.replace("&amp;", "&")
+        if (u.startsWith("./")) u = u.substring(2)
+        val full = if (u.startsWith("http")) u else Api.BASE + u.removePrefix("/")
+        val withHash = if (full.contains("formhash=")) full else full + (if (full.contains("?")) "&" else "?") + "formhash=" + Session.current.formhash
+        val html = runCatching { Api.getText(withHash) }.getOrNull().orEmpty()
+        val body = html.substringAfter("<![CDATA[", html).substringBeforeLast("]]>").ifBlank { html }
+        val text = Jsoup.parse(body).text()
+        val msg = Jsoup.parse(body).selectFirst(".alert_info, .alert_error, #messagetext")?.text()?.trim()
+        if (!msg.isNullOrBlank()) return msg
+        return when {
+            text.contains("成功") -> "操作成功"
+            html.contains("Access Denied") -> "没有权限"
+            else -> "已提交"
+        }
+    }
+
+    /** 关注：用空间页里的 ac=follow&op=add&fuid=&hash= 真实链接 */
+    suspend fun followUser(uid: String): String {
+        val page = Api.getText("home.php?mod=space&uid=$uid&mobile=2")
+        val m = Regex("ac=follow&(?:amp;)?op=add&(?:amp;)?fuid=$uid&(?:amp;)?hash=([0-9a-fA-F]+)").find(page)
+        val already = Regex("ac=follow&(?:amp;)?op=(?:del|unfollow)").containsMatchIn(page)
+        val res = if (m != null) runAction("home.php?mod=spacecp&ac=follow&op=add&fuid=$uid&hash=" + m.groupValues[1] + "&mobile=2")
+        else runAction("home.php?mod=spacecp&ac=follow&op=add&fuid=$uid&mobile=2")
+        return if (already) "已取消收听" else res
     }
 
     /** 关注/取消关注（开关式）：GET do=follow，再用「我的关注」列表确认状态 */

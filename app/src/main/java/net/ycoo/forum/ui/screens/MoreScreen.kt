@@ -2,6 +2,16 @@
 
 package net.ycoo.forum.ui.screens
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +67,8 @@ fun MoreScreen(nav: NavController, kind: String) {
     var error by remember(kind) { mutableStateOf<String?>(null) }
     var refreshing by remember(kind) { mutableStateOf(false) }
     var reloadKey by remember(kind) { mutableStateOf(0) }
+    val snack = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(kind, reloadKey) {
         if (!refreshing) rows = null; error = null
@@ -66,7 +78,7 @@ fun MoreScreen(nav: NavController, kind: String) {
         refreshing = false
     }
 
-    Scaffold(containerColor = extra.background, topBar = { BackBar(nav, meta.first) }) { pad ->
+    Scaffold(containerColor = extra.background, snackbarHost = { SnackbarHost(snack) }, topBar = { BackBar(nav, meta.first) }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().background(extra.background)) {
             when {
                 error != null -> ErrorBox(error!!, onRetry = { error = null; rows = null })
@@ -80,7 +92,21 @@ fun MoreScreen(nav: NavController, kind: String) {
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                             onClick = if (isThread) ({ nav.navigate(Routes.thread(r.href.substringAfter("thread-").substringBefore("-"))) }) else null,
                         ) {
-                            androidx.compose.material3.Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                if (r.href.isNotBlank()) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Button(onClick = {
+                                        scope.launch {
+                                            val msg = Repo.runAction(r.href)
+                                            snack.showSnackbar(msg)
+                                            reloadKey++
+                                        }
+                                    }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                                        Text(if (kind == "group") "参加" else if (kind == "task") "领取" else "购买", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
                             if (r.desc.isNotBlank()) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(r.desc, style = MaterialTheme.typography.labelSmall, color = extra.faint)

@@ -127,7 +127,7 @@ fun ProfileScreen(nav: NavController, uid: String) {
                         if (session.loggedIn && session.uid != s.uid) {
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ActionBtn(Icons.Default.Star, "关注", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.toggleFollow(s.uid)) } }
+                                ActionBtn(Icons.Default.Star, "关注", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.followUser(s.uid)) } }
                                 ActionBtn(Icons.Default.PersonAdd, "加好友", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.addFriend(s.uid)) } }
                                 ActionBtn(Icons.Default.Block, "拉黑", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.blockUser(s.uid)) } }
                             }
