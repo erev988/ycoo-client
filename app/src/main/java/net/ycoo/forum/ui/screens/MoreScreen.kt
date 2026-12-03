@@ -60,7 +60,7 @@ fun MoreScreen(nav: NavController, kind: String) {
 
     LaunchedEffect(kind, reloadKey) {
         if (!refreshing) rows = null; error = null
-        runCatching { Repo.pageRows(meta.second) }
+        runCatching { Repo.moreRows(kind) }
             .onSuccess { rows = it }
             .onFailure { error = it.friendly() }
         refreshing = false

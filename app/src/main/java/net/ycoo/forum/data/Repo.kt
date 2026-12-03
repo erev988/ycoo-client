@@ -453,6 +453,42 @@ object Repo {
         }
     }
 
+    /** 「我的-更多」按类型解析成原生行（标题+描述），供原生页面渲染 */
+    suspend fun moreRows(kind: String): List<PageRow> {
+        val path = when (kind) {
+            "medal" -> "home.php?mod=medal&mobile=2"
+            "task" -> "home.php?mod=task&mobile=2"
+            "magic" -> "home.php?mod=magic&mobile=2"
+            "group" -> "group.php?mod=index&mobile=2"
+            "credit" -> "home.php?mod=spacecp&ac=plugin&op=credit&id=boan_buycredit:buycredit&mobile=2"
+            else -> "home.php?mod=spacecp&mobile=2"
+        }
+        val doc = Jsoup.parse(Api.getText(path), Api.BASE)
+        val out = ArrayList<PageRow>()
+        fun add(t: String, d: String) {
+            val tt = t.trim(); if (tt.length !in 2..60) return
+            if (out.any { it.title == tt }) return
+            out.add(PageRow(tt, d.trim(), ""))
+        }
+        when (kind) {
+            "medal" -> for (t in doc.select(".tit")) {
+                add(ElementClean(t), t.parent()?.selectFirst(".txt, .f_d")?.let { ElementClean(it) }.orEmpty())
+            }
+            "task", "magic" -> for (t in doc.select(".post_tit")) {
+                val row = t.closest("li") ?: t.parent()
+                val title = ElementClean(t)
+                val desc = row?.text()?.replace(title, "")?.trim()?.take(60).orEmpty()
+                add(title, desc)
+            }
+            "group" -> for (t in doc.select(".comiis_tm")) add(ElementClean(t), "")
+            else -> {
+                for (a in doc.select("a[href*=mod=spacecp], a[href*=mod=task], a[href*=mod=medal], a[href*=mod=magic]")) add(ElementClean(a), "")
+            }
+        }
+        if (out.isEmpty()) return pageRows(path)
+        return out.take(60)
+    }
+
     /** 「我的-更多」各功能页：抓页面里的条目链接，供原生列表渲染（不打开 WebView） */
     suspend fun pageRows(path: String): List<PageRow> {
         val doc = Jsoup.parse(Api.getText(path), Api.BASE)
