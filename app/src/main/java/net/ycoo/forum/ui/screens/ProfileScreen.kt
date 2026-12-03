@@ -2,6 +2,9 @@
 
 package net.ycoo.forum.ui.screens
 
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -89,6 +92,8 @@ fun ProfileScreen(nav: NavController, uid: String) {
     var tab by remember { mutableIntStateOf(0) }
     val session by Session.state.collectAsState()
     val extra = LocalYcooExtra.current
+    val snack = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(uid, reload) {
         loading = true; error = null
@@ -98,7 +103,7 @@ fun ProfileScreen(nav: NavController, uid: String) {
         loading = false
     }
 
-    Scaffold(containerColor = extra.background, topBar = { BackBar(nav, "用户资料") }) { pad ->
+    Scaffold(containerColor = extra.background, snackbarHost = { SnackbarHost(snack) }, topBar = { BackBar(nav, "用户资料") }) { pad ->
         when {
             loading -> LoadingBox(Modifier.padding(pad))
             error != null -> ErrorBox(error!!, onRetry = { reload++ }, modifier = Modifier.padding(pad))
@@ -121,15 +126,15 @@ fun ProfileScreen(nav: NavController, uid: String) {
                         if (session.loggedIn && session.uid != s.uid) {
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ActionBtn(Icons.Default.Star, "关注", Modifier.weight(1f)) { nav.navigate(Routes.web(Api.BASE + "home.php?mod=spacecp&ac=follow&op=add&uid=${s.uid}&mobile=2", "关注")) }
-                                ActionBtn(Icons.Default.PersonAdd, "加好友", Modifier.weight(1f)) { nav.navigate(Routes.web(Api.BASE + "home.php?mod=spacecp&ac=friend&op=add&uid=${s.uid}&mobile=2", "加好友")) }
-                                ActionBtn(Icons.Default.Block, "拉黑", Modifier.weight(1f)) { nav.navigate(Routes.web(Api.BASE + "home.php?mod=spacecp&ac=blacklist&op=add&uid=${s.uid}&mobile=2", "拉黑")) }
+                                ActionBtn(Icons.Default.Star, "关注", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.follow(s.uid)) } }
+                                ActionBtn(Icons.Default.PersonAdd, "加好友", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.addFriend(s.uid)) } }
+                                ActionBtn(Icons.Default.Block, "拉黑", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(Repo.blockUser(s.uid)) } }
                             }
                         }
                     }
 
                     PillTabs(
-                        items = listOf("资料", "帖子"),
+                        items = listOf("资料", "帖子", "回复"),
                         selectedIndex = tab,
                         onSelect = { tab = it },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -146,10 +151,19 @@ fun ProfileScreen(nav: NavController, uid: String) {
                             })
                             Spacer(Modifier.height(16.dp))
                         }
-                    } else {
+                    } else if (tab == 1) {
                         val vm: UserPostsVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "up${s.uid}")
                         LaunchedEffect(s.uid) { vm.start(s.username) }
                         UserPosts(nav, vm, Modifier.weight(1f))
+                    } else {
+                        // 回复列表：站点没有"他人回复"的原生接口，走用户空间的回复页
+                        Column(Modifier.weight(1f).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("回复列表请用网页查看", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(onClick = {
+                                nav.navigate(Routes.web(Api.BASE + "home.php?mod=space&uid=${s.uid}&do=thread&view=me&type=reply&mobile=2", "回复"))
+                            }) { Text("查看 TA 的回复") }
+                        }
                     }
                 }
             }
@@ -159,10 +173,14 @@ fun ProfileScreen(nav: NavController, uid: String) {
 
 @Composable
 private fun ActionBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = modifier) {
-        androidx.compose.material3.Icon(icon, null, Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge)
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        androidx.compose.material3.Icon(icon, null, Modifier.size(15.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 

@@ -368,4 +368,43 @@ object Repo {
         }
         throw ApiException("上传失败，服务器没有返回结果")
     }
+
+    /**
+     * tid -> 版块名 映射。
+     * newthreads 返回项不含 fid，没法直接拿版块；导读页每条都带版块链接，
+     * 解析一次做映射（实测 2026-12）。
+     */
+    suspend fun tidForumMap(): Map<String, String> {
+        val out = HashMap<String, String>()
+        runCatching {
+            val doc = Jsoup.parse(Api.getText("forum.php?mod=guide&view=new&mobile=2"), Api.BASE)
+            for (box in doc.select(".mmlist_li_box")) {
+                val a = box.selectFirst("h2 a[href*=thread-]") ?: continue
+                val tid = Regex("thread-(\\d+)-").find(a.attr("href"))?.groupValues?.get(1) ?: continue
+                val forumA = box.parent()?.selectFirst("a[href*=forum-]")
+                    ?: box.parent()?.previousElementSibling()?.selectFirst("a[href*=forum-]")
+                val name = forumA?.text()?.trim().orEmpty()
+                if (name.isNotEmpty()) out[tid] = name
+            }
+        }
+        return out
+    }
+
+    // ---------- 关注 / 加好友 / 拉黑（spacecp 网页接口） ----------
+    private suspend fun spacecp(ac: String, uid: String, extra: Map<String, String> = emptyMap()): String {
+        val form = HashMap<String, String>()
+        form["formhash"] = Session.current.formhash
+        form["uid"] = uid
+        form.putAll(extra)
+        val html = Api.postForm(Api.BASE + "home.php?mod=spacecp&ac=$ac&op=add&uid=$uid&inajax=1&mobile=2", form)
+        val doc = Jsoup.parse(html)
+        val msg = doc.selectFirst(".alert_info, .alert_error, #messagetext, .tip")?.text()?.trim()
+            ?: doc.selectFirst("h3")?.text()?.trim()
+        return msg?.takeIf { it.isNotBlank() } ?: if (html.contains("Access Denied")) "站点未开放此功能" else "操作已提交"
+    }
+
+    suspend fun follow(uid: String): String = spacecp("follow", uid, mapOf("followsubmit" to "1"))
+    suspend fun addFriend(uid: String): String = spacecp("friend", uid, mapOf("addsubmit" to "1", "gid" to "1"))
+    suspend fun blockUser(uid: String): String = spacecp("blacklist", uid, mapOf("addsubmit" to "1"))
+
 }

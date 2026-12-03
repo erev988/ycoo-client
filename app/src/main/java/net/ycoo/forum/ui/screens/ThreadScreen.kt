@@ -2,6 +2,9 @@
 
 package net.ycoo.forum.ui.screens
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
 import net.ycoo.forum.ui.Reactions
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.StarBorder
@@ -156,6 +159,13 @@ class ThreadVm : ViewModel() {
                 }
         }
     }
+
+    fun sendReply(text: String, done: () -> Unit) = viewModelScope.launch {
+        if (text.isBlank()) { toast = "内容不能为空"; return@launch }
+        runCatching { Repo.reply(tid, text.trim()) }
+            .onSuccess { toast = "回复成功"; done(); posts.refresh() }
+            .onFailure { toast = it.friendly() }
+    }
 }
 
 @Composable
@@ -167,6 +177,8 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
     val ctx = LocalContext.current
     val webUrl = Api.BASE + "forum.php?mod=viewthread&tid=$tid&mobile=2"
     var menu by remember { mutableStateOf(false) }
+    var showReply by remember { mutableStateOf(false) }
+    var replyText by remember { mutableStateOf("") }
     val p = vm.posts
     val requireLogin: (() -> Unit) -> Unit = { action -> if (session.loggedIn) action() else nav.navigate(Routes.LOGIN) }
 
@@ -205,7 +217,7 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        onClick = { requireLogin { nav.navigate(Routes.reply(tid, fid = vm.info?.fid.orEmpty())) } },
+                        onClick = { requireLogin { showReply = true } },
                         shape = RoundedCornerShape(22.dp),
                         color = LocalYcooExtra.current.sunken,
                         modifier = Modifier.weight(1f).height(44.dp),
@@ -254,13 +266,34 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                                 isOwner = post.authorid == vm.info?.authorid,
                                 onUser = { nav.navigate(Routes.user(post.authorid)) },
                                 onImage = { nav.navigate(Routes.image(it)) },
-                                onReply = { requireLogin { nav.navigate(Routes.reply(tid, fid = vm.info?.fid.orEmpty())) } },
-                                onLocked = { requireLogin { nav.navigate(Routes.reply(tid, fid = vm.info?.fid.orEmpty())) } },
+                                onReply = { requireLogin { showReply = true } },
+                                onLocked = { requireLogin { showReply = true } },
                                 onPayWeb = { nav.navigate(Routes.web(webUrl, "购买")) },
                             )
                         }
                         item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
                     }
+                }
+            }
+        }
+    }
+
+    if (showReply) {
+        ModalBottomSheet(onDismissRequest = { showReply = false }) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+                Text("回复帖子", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    replyText, { replyText = it },
+                    placeholder = { Text("说点什么…") },
+                    minLines = 3, modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button(
+                        onClick = { vm.sendReply(replyText) { replyText = ""; showReply = false } },
+                        enabled = replyText.isNotBlank(),
+                    ) { Text("发送") }
                 }
             }
         }

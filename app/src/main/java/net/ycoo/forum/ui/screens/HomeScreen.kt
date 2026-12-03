@@ -14,11 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,16 +66,18 @@ import net.ycoo.forum.ui.theme.LocalYcooExtra
 class HomeVm : ViewModel() {
     var hot by mutableStateOf<Load<List<HotItem>>>(Load.Loading); private set
     var forums by mutableStateOf<Map<String, Forum>>(emptyMap()); private set
+    var tidForum by mutableStateOf<Map<String, String>>(emptyMap()); private set
 
     val latest = paged<ThreadItem>({ it.tid }) { page ->
-        if (forums.isEmpty()) {
-            val idx = Repo.forumIndex()
-            forums = idx.forums
-        }
+        if (forums.isEmpty()) forums = Repo.forumIndex().forums
+        if (page == 1) runCatching { tidForum = Repo.tidForumMap() }
         val fids = forums.keys.filter { it != "140" }.toList() // 屏蔽灌水区(140)，不提供开关
         val list = Repo.newThreads(fids, (page - 1) * 20, 20)
         list to list.isNotEmpty()
     }
+
+    fun forumNameOf(t: ThreadItem): String =
+        forums[t.fid]?.name?.takeIf { it.isNotBlank() } ?: tidForum[t.tid].orEmpty()
 
     init { loadHot(); latest.refresh() }
 
@@ -101,24 +101,23 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
     ) {
         item(key = "hero") { HeroHeader(nav) }
 
-        when (val h = vm.hot) {
-            is Load.Ok -> if (h.data.isNotEmpty()) {
-                item(key = "hot_title") {
-                    SectionHeader("热门", subtitle = "全站正在看", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp))
+        // 排行榜：竖排列表，最多 10 条，只取标题
+        val hotState = vm.hot
+        if (hotState is Load.Ok) {
+            val top = hotState.data.take(10)
+            if (top.isNotEmpty()) {
+                item(key = "rank_title") {
+                    SectionHeader("排行榜", subtitle = "全站热门", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp))
                 }
-                item(key = "hot_row") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        itemsIndexed(h.data.take(10), key = { _, it -> it.tid }) { i, item ->
-                            HotCard(rank = i + 1, item = item) { nav.navigate(Routes.thread(item.tid)) }
+                item(key = "rank_list") {
+                    AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                        top.forEachIndexed { i, item ->
+                            RankRow(rank = i + 1, title = decodeHtmlEntities(item.title)) { nav.navigate(Routes.thread(item.tid)) }
+                            if (i < top.lastIndex) androidx.compose.material3.HorizontalDivider(color = extra.hairline)
                         }
                     }
                 }
             }
-            is Load.Err -> { /* 热门失败不阻塞首页 */ }
-            Load.Loading -> {}
         }
 
         item(key = "latest_title") {
@@ -131,7 +130,7 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
             else -> {
                 if (p.items.isEmpty()) item { EmptyBox("暂无帖子") }
                 items(p.items, key = { it.tid }) { t ->
-                    ThreadCard(t, forumName = vm.forums[t.fid]?.name) { nav.navigate(Routes.thread(t.tid)) }
+                    ThreadCard(t, forumName = vm.forumNameOf(t)) { nav.navigate(Routes.thread(t.tid)) }
                 }
                 item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
             }
@@ -140,10 +139,34 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
 }
 
 @Composable
+private fun RankRow(rank: Int, title: String, onClick: () -> Unit) {
+    val extra = LocalYcooExtra.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
+                .background(if (rank <= 3) MaterialTheme.colorScheme.primary else extra.sunken),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "$rank",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (rank <= 3) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
 private fun HeroHeader(nav: NavController) {
     val extra = LocalYcooExtra.current
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -168,37 +191,4 @@ private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = cd, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp)) }
-}
-
-@Composable
-private fun HotCard(rank: Int, item: HotItem, onClick: () -> Unit) {
-    val extra = LocalYcooExtra.current
-    AppCard(modifier = Modifier.width(200.dp).height(104.dp), onClick = onClick, contentPadding = PaddingValues(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(22.dp).clip(RoundedCornerShape(7.dp))
-                    .background(if (rank <= 3) MaterialTheme.colorScheme.primary else extra.sunken),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "$rank",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (rank <= 3) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (item.extra.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.Rounded.Whatshot, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(item.extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            decodeHtmlEntities(item.title),
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
