@@ -478,9 +478,10 @@ object Repo {
                 val row = t.closest("li") ?: t.parent()
                 val title = ElementClean(t)
                 val desc = row?.text()?.replace(title, "")?.trim()?.take(60).orEmpty()
+                val apply = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("do=apply") }?.attr("href")
                 val id = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("task") && it.attr("href").contains("id=") }?.attr("href")
                     ?.let { Regex("id=(\\d+)").find(it)?.groupValues?.get(1) }
-                add(title, desc, if (id != null) "home.php?mod=task&do=apply&id=$id&mobile=2" else "")
+                add(title, desc, apply ?: if (id != null) "home.php?mod=task&do=apply&id=$id&mobile=2" else "")
             }
             "magic" -> for (t in doc.select(".post_tit")) {
                 val row = t.closest("li") ?: t.parent()
