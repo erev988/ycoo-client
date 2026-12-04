@@ -2,6 +2,8 @@
 
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.ui.theme.LocalYcooExtra
+import net.ycoo.forum.ui.components.AppCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -106,6 +108,7 @@ fun SearchScreen(nav: NavController, vm: SearchVm = androidx.lifecycle.viewmodel
     var text by rememberSaveable { mutableStateOf("") }
     val kb = LocalSoftwareKeyboardController.current
     var auto by rememberSaveable { mutableStateOf(false) }
+    val extra = LocalYcooExtra.current
 
     Scaffold(
         topBar = {
@@ -135,19 +138,29 @@ fun SearchScreen(nav: NavController, vm: SearchVm = androidx.lifecycle.viewmodel
                 vm.hits.isEmpty() -> item { EmptyBox("没有找到相关帖子") }
                 else -> {
                     items(vm.hits, key = { it.tid + "_" + it.pid }) { h ->
-                        Column(Modifier.fillMaxWidth().clickable { nav.navigate(Routes.thread(h.tid)) }.padding(16.dp, 10.dp)) {
-                            Text(h.title.ifBlank { "(无标题)" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (h.summary.isNotBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(h.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spacer(Modifier.height(4.dp))
+                        AppCard(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+                            onClick = { nav.navigate(Routes.thread(h.tid)) },
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                val meta = listOf(h.forum, h.author, h.date).filter { it.isNotBlank() }
-                                Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (h.forum.isNotBlank()) {
+                                    Text(h.forum, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                if (h.author.isNotBlank()) {
+                                    Text(h.author, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Spacer(Modifier.weight(1f))
+                                if (h.date.isNotBlank()) Text(h.date, style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(h.title.ifBlank { "(无标题)" }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (h.summary.isNotBlank()) {
+                                Spacer(Modifier.height(5.dp))
+                                Text(h.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
                     item { ListFooter(vm.loading, vm.end, null) { vm.loadMore() } }
                 }

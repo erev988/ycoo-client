@@ -2,6 +2,8 @@
 
 package net.ycoo.forum.ui.screens
 
+import androidx.compose.ui.text.font.FontWeight
+
 import net.ycoo.forum.ui.theme.LocalYcooExtra
 import net.ycoo.forum.ui.components.TagChip
 import net.ycoo.forum.ui.components.AppCard
@@ -169,14 +171,23 @@ fun MyListBody(nav: NavController, vm: MyListVm, modifier: Modifier = Modifier) 
 @Composable
 private fun FavRow(f: FavItem, nav: NavController, onUnfav: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
-    ListItem(
-        headlineContent = { Text(decodeHtmlEntities(f.title)) },
-        supportingContent = {
-            Text(listOf(f.author, relTime(f.dateline.toLongOrNull() ?: 0)).filter { it.isNotEmpty() }.joinToString(" · "))
-        },
-        trailingContent = { IconButton(onClick = { confirm = true }) { Icon(Icons.Default.StarOutline, "取消收藏") } },
-        modifier = Modifier.clickable { nav.navigate(if (f.idtype == "fid") Routes.forum(f.id) else Routes.thread(f.id)) },
-    )
+    val extra = LocalYcooExtra.current
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable { nav.navigate(if (f.idtype == "fid") Routes.forum(f.id) else Routes.thread(f.id)) }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(decodeHtmlEntities(f.title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                listOf(f.author, relTime(f.dateline.toLongOrNull() ?: 0)).filter { it.isNotEmpty() }.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall, color = extra.faint,
+            )
+        }
+        IconButton(onClick = { confirm = true }) { Icon(Icons.Default.StarOutline, "取消收藏", tint = MaterialTheme.colorScheme.primary) }
+    }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text("取消收藏？") },
