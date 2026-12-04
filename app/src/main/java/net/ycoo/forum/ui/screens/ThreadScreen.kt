@@ -2,6 +2,8 @@
 
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.data.Files
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ModalBottomSheet
@@ -179,6 +181,28 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
     var menu by remember { mutableStateOf(false) }
     var showReply by remember { mutableStateOf(false) }
     var replyText by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    fun attUrl(a: Attachment) = Api.BASE + "forum.php?mod=attachment&aid=" + a.aid
+    fun attName(a: Attachment): String {
+        val raw = a.filename.ifBlank { a.attachment.substringAfterLast('/') }
+        return if (raw.contains('.')) raw else raw + "." + a.attachment.substringAfterLast('.', "zip")
+    }
+    fun downloadAtt(a: Attachment) {
+        scope.launch {
+            vm.toast = runCatching {
+                val bytes = Api.getBytes(attUrl(a))
+                Files.saveToDownloads(ctx, attName(a), bytes)?.let { "已保存到 $it" } ?: "保存失败"
+            }.getOrElse { it.friendly() }
+        }
+    }
+    fun importAtt(a: Attachment) {
+        scope.launch {
+            vm.toast = runCatching {
+                val f = Files.downloadToCache(ctx, attUrl(a), attName(a))
+                if (Files.openWithReader(ctx, f)) "已发送到「阅读」，请在阅读里确认导入" else "没找到可导入的应用（需安装「阅读」）"
+            }.getOrElse { it.friendly() }
+        }
+    }
     val p = vm.posts
     val requireLogin: (() -> Unit) -> Unit = { action -> if (session.loggedIn) action() else nav.navigate(Routes.LOGIN) }
 
@@ -269,6 +293,8 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                                 onReply = { requireLogin { showReply = true } },
                                 onLocked = { requireLogin { showReply = true } },
                                 onPayWeb = { nav.navigate(Routes.web(webUrl, "购买")) },
+                                onDownload = { downloadAtt(it) },
+                                onImport = { importAtt(it) },
                             )
                         }
                         item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
@@ -333,6 +359,8 @@ private fun PostItem(
     onReply: () -> Unit,
     onLocked: () -> Unit,
     onPayWeb: () -> Unit,
+    onDownload: (Attachment) -> Unit,
+    onImport: (Attachment) -> Unit,
 ) {
     val uri = LocalUriHandler.current
     val extra = LocalYcooExtra.current
@@ -385,7 +413,7 @@ private fun PostItem(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { onImage(img.fullUrl) },
         )
         val files = post.attachments.filter { !it.isImage }
-        for (f in files) AttachmentRow(f) { uri.openUri(Api.BASE + "forum.php?mod=attachment&aid=" + f.aid) }
+        for (f in files) AttachmentRow(f, onDownload = { onDownload(f) }, onImport = { onImport(f) }, onOpen = { uri.openUri(Api.BASE + "forum.php?mod=attachment&aid=" + f.aid) })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onReply) {
                 Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("回复")
@@ -397,18 +425,25 @@ private fun PostItem(
 private fun stripHtmlLocal(s: String): String = runCatching { org.jsoup.Jsoup.parse(s).text() }.getOrDefault(s)
 
 @Composable
-private fun AttachmentRow(a: Attachment, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.AttachFile, null)
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(a.filename, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val price = a.price.toIntSafe()
-                Text(
-                    a.attachsize + (if (price > 0) " · 售价 $price" else "") + " · 下载 ${a.downloads}",
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+private fun AttachmentRow(a: Attachment, onDownload: () -> Unit, onImport: () -> Unit, onOpen: () -> Unit) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AttachFile, null)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(a.filename, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val price = a.price.toIntSafe()
+                    Text(
+                        a.attachsize + (if (price > 0) " · 售价 $price" else "") + " · 下载 ${a.downloads}",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onOpen) { Text("打开") }
+                TextButton(onClick = onDownload) { Text("下载") }
+                TextButton(onClick = onImport) { Text("导入阅读") }
             }
         }
     }

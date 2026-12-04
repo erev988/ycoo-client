@@ -54,6 +54,14 @@ object Api {
     }
 
     suspend fun getText(url: String): String = exec(Request.Builder().url(abs(url)).build())
+    /** 带 Cookie 下载二进制（附件等） */
+    suspend fun getBytes(url: String): ByteArray = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(abs(url)).build()).execute().use { resp ->
+            if (!resp.isSuccessful) throw ApiException("下载失败（HTTP ${resp.code}）", resp.code.toString())
+            resp.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
 
     suspend fun postForm(url: String, form: Map<String, String>): String {
         val b = FormBody.Builder()
