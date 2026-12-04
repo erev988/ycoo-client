@@ -195,6 +195,20 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
             }.getOrElse { it.friendly() }
         }
     }
+    fun importUrl(url: String) {
+        scope.launch {
+            vm.toast = runCatching {
+                // 先试 Legado 的 URL 一键导入（公开 json 直接可用）
+                if (Files.importByScheme(ctx, url)) {
+                    "已发送到「阅读」，请在阅读里确认导入"
+                } else {
+                    val name = url.substringAfterLast('/').ifBlank { "source.json" }
+                    val f = Files.downloadToCache(ctx, url, name)
+                    if (Files.openWithReader(ctx, f)) "已发送到「阅读」，请在阅读里确认导入" else "没找到可导入的应用（需安装「阅读」）"
+                }
+            }.getOrElse { it.friendly() }
+        }
+    }
     fun importAtt(a: Attachment) {
         scope.launch {
             vm.toast = runCatching {
@@ -295,6 +309,7 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                                 onPayWeb = { nav.navigate(Routes.web(webUrl, "购买")) },
                                 onDownload = { downloadAtt(it) },
                                 onImport = { importAtt(it) },
+                                onImportUrl = { importUrl(it) },
                             )
                         }
                         item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
@@ -361,6 +376,7 @@ private fun PostItem(
     onPayWeb: () -> Unit,
     onDownload: (Attachment) -> Unit,
     onImport: (Attachment) -> Unit,
+    onImportUrl: (String) -> Unit,
 ) {
     val uri = LocalUriHandler.current
     val extra = LocalYcooExtra.current
@@ -404,6 +420,24 @@ private fun PostItem(
             }
         } else {
             HtmlContent(msg, onImageClick = onImage, onLockedClick = onLocked)
+            // 正文里直接贴的书源/订阅源 json 链接，给一个「导入阅读」
+            val jsonUrls = msg.split(' ', '\n', '\t', '"', '<', '>', ')', '（', '）')
+                .map { it.trim().trimEnd(',', '。', '，', ')', '」') }
+                .filter { it.startsWith("http") && it.contains(".json") }
+                .distinct().take(2)
+            if (jsonUrls.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                for (u in jsonUrls) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            u, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onImportUrl(u) }) { Text("导入阅读") }
+                    }
+                }
+            }
         }
         // 正文未引用的图片（imagelist 中且不在 message 里）追加到正文后（API.md §2.12）
         val byAid = post.attachments.associateBy { it.aid }
