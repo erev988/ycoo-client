@@ -495,7 +495,7 @@ object Repo {
                 val join = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("action=join") }?.attr("href")
                 val fid = (join ?: row?.selectFirst("a[href^=forum-]")?.attr("href"))
                     ?.let { Regex("(?:fid=|forum-)(\\d+)").find(it)?.groupValues?.get(1) }
-                add(ElementClean(t), "", if (fid != null) "forum.php?mod=group&action=join&fid=$fid&mobile=2" else "")
+                add(ElementClean(t), "", if (fid != null) "groupjoin:$fid" else "")
             }
             else -> {
                 for (a in doc.select("a[href*=mod=spacecp], a[href*=mod=task], a[href*=mod=medal], a[href*=mod=magic]")) add(ElementClean(a), "")
@@ -536,6 +536,19 @@ object Repo {
         return when {
             text.contains("成功") -> "操作成功"
             html.contains("Access Denied") -> "没有权限"
+            else -> "已提交"
+        }
+    }
+
+    /** 加入兴趣圈（fid）：POST formhash+fid+joinsubmit，实测返回成功页 */
+    suspend fun joinGroup(fid: String): String {
+        val form = mapOf("formhash" to Session.current.formhash, "fid" to fid, "joinsubmit" to "1")
+        val html = runCatching { Api.postForm(Api.BASE + "forum.php?mod=group&action=join&fid=$fid&mobile=2", form) }.getOrNull().orEmpty()
+        val text = Jsoup.parse(html).text()
+        return when {
+            text.contains("Access Denied") -> "没有权限"
+            text.contains("已经加入") || text.contains("已加入") -> "已加入该圈子"
+            text.contains("成功") || text.contains("加入") -> "已加入圈子"
             else -> "已提交"
         }
     }

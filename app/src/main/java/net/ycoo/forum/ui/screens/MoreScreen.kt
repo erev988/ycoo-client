@@ -98,12 +98,12 @@ fun MoreScreen(nav: NavController, kind: String) {
                                     Spacer(Modifier.width(8.dp))
                                     Button(onClick = {
                                         scope.launch {
-                                            val msg = Repo.runAction(r.href)
+                                            val msg = if (r.href.startsWith("groupjoin:")) Repo.joinGroup(r.href.substringAfter("groupjoin:")) else Repo.runAction(r.href)
                                             snack.showSnackbar(msg)
                                             reloadKey++
                                         }
                                     }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                                        Text(if (kind == "group") "参加" else if (kind == "task") "领取" else "购买", style = MaterialTheme.typography.labelMedium)
+                                        Text(if (r.href.startsWith("groupjoin:")) "加入" else if (kind == "task") "领取" else "购买", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
