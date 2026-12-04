@@ -2,6 +2,7 @@
 
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.data.Api
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,20 @@ fun MoreScreen(nav: NavController, kind: String) {
 
     Scaffold(containerColor = extra.background, snackbarHost = { SnackbarHost(snack) }, topBar = { BackBar(nav, meta.first) }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().background(extra.background)) {
+            if (kind == "credit") {
+                Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AppCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                        Text("星币充值", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(6.dp))
+                        Text("充值套餐与支付在站点内完成（支持微信/支付宝等）。点击下方按钮打开充值页。", style = MaterialTheme.typography.bodyMedium, color = extra.faint)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { nav.navigate(Routes.web(Api.BASE + "home.php?mod=spacecp&ac=plugin&op=credit&id=boan_buycredit:buycredit&mobile=2", "星币充值")) }) {
+                            Text("去充值")
+                        }
+                    }
+                }
+                return@Scaffold
+            }
             when {
                 error != null -> ErrorBox(error!!, onRetry = { error = null; rows = null })
                 rows == null -> LoadingBox()

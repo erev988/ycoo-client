@@ -112,7 +112,6 @@ private val webEntries = listOf(
     Triple(Icons.Default.Inventory2, "道具中心", "magic"),
     Triple(Icons.Default.Payments, "星币充值", "credit"),
     Triple(Icons.Default.Groups, "兴趣圈", "group"),
-    Triple(Icons.Default.Settings, "个人设置", "cp"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
