@@ -190,7 +190,7 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
     fun downloadAtt(a: Attachment) {
         scope.launch {
             vm.toast = runCatching {
-                val bytes = Api.getBytes(attUrl(a))
+                val bytes = Repo.fetchAttachment(tid, a.aid, a.attachment)
                 Files.saveToDownloads(ctx, attName(a), bytes)?.let { "已保存到 $it" } ?: "保存失败"
             }.getOrElse { it.friendly() }
         }
@@ -212,7 +212,8 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
     fun importAtt(a: Attachment) {
         scope.launch {
             vm.toast = runCatching {
-                val f = Files.downloadToCache(ctx, attUrl(a), attName(a))
+                val bytes = Repo.fetchAttachment(tid, a.aid, a.attachment)
+                val f = Files.writeCache(ctx, attName(a), bytes)
                 if (Files.openWithReader(ctx, f)) "已发送到「阅读」，请在阅读里确认导入" else "没找到可导入的应用（需安装「阅读」）"
             }.getOrElse { it.friendly() }
         }

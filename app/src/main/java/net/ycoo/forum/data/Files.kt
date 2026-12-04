@@ -24,6 +24,14 @@ object Files {
         return f
     }
 
+    /** 把已有字节写到缓存目录（供导入用） */
+    fun writeCache(ctx: Context, name: String, bytes: ByteArray): File {
+        val dir = File(ctx.cacheDir, "import").apply { mkdirs() }
+        val f = File(dir, safeName(name))
+        f.writeBytes(bytes)
+        return f
+    }
+
     /** 保存到系统「下载/源论坛」目录，返回可读路径；失败返回 null */
     fun saveToDownloads(ctx: Context, name: String, bytes: ByteArray): String? {
         val fileName = safeName(name)

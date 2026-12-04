@@ -541,6 +541,41 @@ object Repo {
         }
     }
 
+    /**
+     * 取附件字节。Discuz 附件链接的 aid 带签名(base64)，纯数字 aid 会被拒；
+     * 依次尝试：直链路径 → 帖子页里的真实带签名链接 → 纯 aid，遇到 HTML 报错页就换下一种。
+     */
+    suspend fun fetchAttachment(tid: String, aid: String, attachmentPath: String): ByteArray {
+        val candidates = ArrayList<String>()
+        if (attachmentPath.isNotBlank()) {
+            val p = attachmentPath.trimStart('/').removePrefix("./")
+            candidates += if (p.startsWith("data/")) p else "data/attachment/forum/$p"
+        }
+        runCatching {
+            val html = Api.getText("forum.php?mod=viewthread&tid=$tid&page=1&mobile=2")
+            val re = Regex("href=\"([^\"]*mod=attachment[^\"]*)\"")
+            for (m in re.findAll(html)) {
+                val href = m.groupValues[1].replace("&amp;", "&")
+                val ap = Regex("[?&]aid=([^&\"]+)").find(href)?.groupValues?.get(1) ?: continue
+                val decoded = runCatching {
+                    String(android.util.Base64.decode(android.net.Uri.decode(ap), android.util.Base64.DEFAULT))
+                }.getOrNull().orEmpty()
+                if (decoded.substringBefore('|') == aid) { candidates += href; break }
+            }
+        }
+        candidates += "forum.php?mod=attachment&aid=$aid"
+        var last: ByteArray? = null
+        for (u in candidates.distinct()) {
+            val bytes = runCatching { Api.getBytes(u) }.getOrNull() ?: continue
+            val head = String(bytes.copyOfRange(0, minOf(64, bytes.size)))
+            val isHtml = head.trimStart().startsWith("<") || head.contains("html")
+            if (!isHtml) return bytes
+            last = bytes
+        }
+        last?.let { return it }
+        throw ApiException("附件下载失败", "attach")
+    }
+
     /** 加入兴趣圈（fid）：POST formhash+fid+joinsubmit，实测返回成功页 */
     /** 购买道具：POST formhash/operation/mid/magicnum/operatesubmit（字段实测自购买页） */
     suspend fun buyMagic(mid: String): String {
