@@ -540,14 +540,17 @@ object Repo {
         }
     }
 
-    /** 关注：用空间页里的 ac=follow&op=add&fuid=&hash= 真实链接 */
+    /** 关注/取消：资料页(do=profile)里有 ac=follow&op=add/del&hash=&fuid= 真实链接，原样请求即可 */
     suspend fun followUser(uid: String): String {
-        val page = Api.getText("home.php?mod=space&uid=$uid&mobile=2")
-        val m = Regex("ac=follow&(?:amp;)?op=add&(?:amp;)?fuid=$uid&(?:amp;)?hash=([0-9a-fA-F]+)").find(page)
-        val already = Regex("ac=follow&(?:amp;)?op=(?:del|unfollow)").containsMatchIn(page)
-        val res = if (m != null) runAction("home.php?mod=spacecp&ac=follow&op=add&fuid=$uid&hash=" + m.groupValues[1] + "&mobile=2")
-        else runAction("home.php?mod=spacecp&ac=follow&op=add&fuid=$uid&mobile=2")
-        return if (already) "已取消收听" else res
+        val prof = Api.getText("home.php?mod=space&uid=$uid&do=profile&mobile=2")
+        val m = Regex("href=\"([^\"]*ac=follow[^\"]*)\"", RegexOption.IGNORE_CASE).find(prof)
+        val link = m?.groupValues?.get(1)?.replace("&amp;", "&") ?: return "该用户暂不支持关注"
+        val isAdd = link.contains("op=add")
+        val res = runCatching { Api.getText(link) }.getOrNull().orEmpty()
+        return when {
+            res.contains("Access Denied") -> "没有权限"
+            else -> if (isAdd) "已收听" else "已取消收听"
+        }
     }
 
     /** 关注/取消关注（开关式）：GET do=follow，再用「我的关注」列表确认状态 */
