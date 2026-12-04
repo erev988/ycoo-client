@@ -487,9 +487,9 @@ object Repo {
                 val row = t.closest("li") ?: t.parent()
                 val title = ElementClean(t)
                 val desc = row?.text()?.replace(title, "")?.trim()?.take(60).orEmpty()
-                val mid = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("mid=") }?.attr("href")
-                    ?.let { Regex("mid=(\\d+)").find(it)?.groupValues?.get(1) }
-                add(title, desc, if (mid != null) "home.php?mod=magic&action=shop&operation=buy&mid=$mid&mobile=2" else "")
+                val mid = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("operation=buy") && it.attr("href").contains("mid=") }?.attr("href")
+                    ?.let { Regex("mid=([A-Za-z0-9_:]+)").find(it)?.groupValues?.get(1) }
+                add(title, desc, if (mid != null) "magicbuy:$mid" else "")
             }
             "group" -> for (t in doc.select(".comiis_tm")) {
                 val row = t.closest("li") ?: t.parent()
@@ -542,6 +542,25 @@ object Repo {
     }
 
     /** 加入兴趣圈（fid）：POST formhash+fid+joinsubmit，实测返回成功页 */
+    /** 购买道具：POST formhash/operation/mid/magicnum/operatesubmit（字段实测自购买页） */
+    suspend fun buyMagic(mid: String): String {
+        val form = mapOf(
+            "formhash" to Session.current.formhash,
+            "operation" to "buy",
+            "mid" to mid,
+            "magicnum" to "1",
+            "operatesubmit" to "1",
+        )
+        val html = runCatching { Api.postForm(Api.BASE + "home.php?mod=magic&action=shop&operation=buy&mid=$mid&mobile=2", form) }.getOrNull().orEmpty()
+        val text = Jsoup.parse(html).text()
+        return when {
+            text.contains("Access Denied") -> "没有权限"
+            text.contains("不足") -> "星币不足"
+            text.contains("成功") || text.contains("购买") -> "已购买"
+            else -> "已提交"
+        }
+    }
+
     suspend fun joinGroup(fid: String): String {
         val form = mapOf("formhash" to Session.current.formhash, "fid" to fid, "joinsubmit" to "1")
         val html = runCatching { Api.postForm(Api.BASE + "forum.php?mod=group&action=join&fid=$fid&mobile=2", form) }.getOrNull().orEmpty()

@@ -98,7 +98,11 @@ fun MoreScreen(nav: NavController, kind: String) {
                                     Spacer(Modifier.width(8.dp))
                                     Button(onClick = {
                                         scope.launch {
-                                            val msg = if (r.href.startsWith("groupjoin:")) Repo.joinGroup(r.href.substringAfter("groupjoin:")) else Repo.runAction(r.href)
+                                            val msg = when {
+                                                r.href.startsWith("groupjoin:") -> Repo.joinGroup(r.href.substringAfter("groupjoin:"))
+                                                r.href.startsWith("magicbuy:") -> Repo.buyMagic(r.href.substringAfter("magicbuy:"))
+                                                else -> Repo.runAction(r.href)
+                                            }
                                             snack.showSnackbar(msg)
                                             reloadKey++
                                         }
