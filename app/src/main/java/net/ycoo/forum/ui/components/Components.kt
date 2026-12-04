@@ -1,5 +1,10 @@
 package net.ycoo.forum.ui.components
 
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateColorAsState
@@ -191,19 +196,24 @@ fun CapsuleNavigationBar(
                     if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     label = "navfg",
                 )
-                val hPad by animateDpAsState(if (selected) 16.dp else 12.dp, label = "navpad")
                 val interaction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
                         .background(bg, RoundedCornerShape(50))
                         .clickable(interactionSource = interaction, indication = null) { onSelect(i) }
-                        .padding(horizontal = hPad, vertical = 9.dp),
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(item.icon, contentDescription = item.label, tint = fg, modifier = Modifier.size(22.dp))
-                    if (selected) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(item.label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                    AnimatedVisibility(
+                        visible = selected,
+                        enter = expandHorizontally() + fadeIn(),
+                        exit = shrinkHorizontally() + fadeOut(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(item.label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                        }
                     }
                 }
             }
