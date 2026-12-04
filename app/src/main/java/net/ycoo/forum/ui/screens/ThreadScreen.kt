@@ -457,7 +457,11 @@ private fun PostItem(
     }
 }
 
-private fun stripHtmlLocal(s: String): String = runCatching { org.jsoup.Jsoup.parse(s).text() }.getOrDefault(s)
+private fun stripHtmlLocal(s: String): String = runCatching {
+    var prev = s; var cur = org.jsoup.Jsoup.parse(prev).text(); var i = 0
+    while (cur != prev && i < 4) { prev = cur; cur = org.jsoup.Jsoup.parse(prev).text(); i++ }
+    cur
+}.getOrDefault(s)
 
 @Composable
 private fun AttachmentRow(a: Attachment, onDownload: () -> Unit, onImport: () -> Unit, onOpen: () -> Unit) {

@@ -56,8 +56,18 @@ fun Throwable.friendly(): String = when (this) {
 }
 
 /** 简易 HTML 实体解码（用于偶尔残留在纯文本字段里的 &amp; 等） */
-fun decodeHtmlEntities(s: String): String =
-    runCatching { org.jsoup.parser.Parser.unescapeEntities(s, false) }.getOrDefault(s).replace('\u00A0', ' ')
+fun decodeHtmlEntities(s: String): String = decodeEntitiesFully(s)
+
+/** 反复解码 HTML 实体，处理 &amp;quot; 这类双重转义（最多 4 轮）。 */
+fun decodeEntitiesFully(input: String): String {
+    var cur = input
+    repeat(4) {
+        val next = runCatching { org.jsoup.parser.Parser.unescapeEntities(cur, false) }.getOrDefault(cur)
+        if (next == cur) return cur.replace('\u00A0', ' ')
+        cur = next
+    }
+    return cur.replace('\u00A0', ' ')
+}
 
 @Composable
 fun Placeholder(text: String, modifier: Modifier = Modifier) {

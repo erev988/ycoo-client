@@ -158,7 +158,7 @@ fun HtmlContent(
     compactImages: Boolean = false,
 ) {
     val linkColor = MaterialTheme.colorScheme.primary
-    val blocks = remember(html, linkColor) { runCatching { parseHtml(html, linkColor) }.getOrElse { listOf(Block.Text(AnnotatedString(stripHtml(html)))) } }
+    val blocks = remember(html, linkColor) { runCatching { parseHtml(decodeEntitiesFully(html), linkColor) }.getOrElse { listOf(Block.Text(AnnotatedString(stripHtml(html)))) } }
     Column(modifier) {
         for (b in blocks) when (b) {
             is Block.Text -> SelectionContainer { Text(b.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 2.dp)) }

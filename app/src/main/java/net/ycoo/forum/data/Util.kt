@@ -7,7 +7,13 @@ import java.util.Date
 import java.util.Locale
 
 /** HTML 转纯文本（用于极少数解析失败时的兜底展示）。 */
-fun stripHtml(html: String): String = runCatching { Jsoup.parse(html).text() }.getOrDefault("")
+fun stripHtml(html: String): String = runCatching {
+    var prev = html
+    var cur = Jsoup.parse(prev).text()
+    var i = 0
+    while (cur != prev && i < 4) { prev = cur; cur = Jsoup.parse(prev).text(); i++ }
+    cur
+}.getOrDefault("")
 
 /** HTML 实体解码 + 去标签。 */
 fun htmlToText(html: String): String = stripHtml(html).trim()
