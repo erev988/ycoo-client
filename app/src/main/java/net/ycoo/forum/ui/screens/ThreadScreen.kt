@@ -205,7 +205,11 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
         scope.launch {
             vm.toast = runCatching {
                 val bytes = Repo.fetchAttachment(tid, a.aid, a.attachment)
-                Files.saveToDownloads(ctx, attName(a), bytes)?.let { "已保存到 $it" } ?: "保存失败"
+                val item = Files.saveBytes(ctx, attName(a), bytes)
+                if (item != null) {
+                    net.ycoo.forum.data.DownloadStore.add(item.name, item.uri, item.size, item.kind)
+                    "已保存到 下载/源论坛/${item.name}"
+                } else "保存失败"
             }.getOrElse { it.friendly() }
         }
     }
