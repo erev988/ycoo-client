@@ -20,19 +20,32 @@ class ApiException(message: String, val code: String? = null) : IOException(mess
 
 /** 网络入口。所有接口细节见 ycoo-api/API.md。 */
 object Api {
-    const val BASE = "https://ycoo.net/"
-    const val MOBILE = BASE + "api/mobile/index.php?version=4&module="
+    const val DEFAULT_BASE = "https://ycoo.net/"
+
+    /** 当前站点域名。可在运行期切换镜像线路（同一后端，共享登录会话）。 */
+    @Volatile
+    var BASE = DEFAULT_BASE
+        private set
+    val MOBILE: String get() = BASE + "api/mobile/index.php?version=4&module="
     const val UA = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36 YcooClient/0.1"
 
     lateinit var cookies: PersistentCookieJar
         private set
     lateinit var client: OkHttpClient
         private set
+    private lateinit var appCtx: Context
 
     val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true; explicitNulls = false }
 
     fun init(context: Context) {
         if (::client.isInitialized) return
+        appCtx = context.applicationContext
+        // 恢复上次选择的线路
+        runCatching {
+            appCtx.getSharedPreferences("site", Context.MODE_PRIVATE).getString("base", null)?.let {
+                if (it.startsWith("http")) BASE = it
+            }
+        }
         cookies = PersistentCookieJar(context.applicationContext)
         client = OkHttpClient.Builder()
             .cookieJar(cookies)
@@ -74,6 +87,15 @@ object Api {
         fields.forEach { (k, v) -> b.addFormDataPart(k, v) }
         b.addFormDataPart(fileField, fileName, bytes.toRequestBody(mime.toMediaType()))
         return exec(Request.Builder().url(abs(url)).post(b.build()).build())
+    }
+
+    /** 切换线路域名并持久化。地址末尾统一补 /。 */
+    fun switchBase(url: String) {
+        val n = if (url.endsWith("/")) url else "$url/"
+        BASE = n
+        runCatching {
+            appCtx.getSharedPreferences("site", Context.MODE_PRIVATE).edit().putString("base", n).apply()
+        }
     }
 
     fun abs(url: String) = if (url.startsWith("http")) url else BASE + url.removePrefix("/").removePrefix("./")

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +36,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +53,7 @@ import kotlinx.coroutines.launch
 import net.ycoo.forum.data.Forum
 import net.ycoo.forum.data.GuideThread
 import net.ycoo.forum.data.HotItem
+import net.ycoo.forum.data.Mirrors
 import net.ycoo.forum.data.Repo
 import net.ycoo.forum.data.ThreadItem
 import net.ycoo.forum.ui.EmptyBox
@@ -93,6 +97,8 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
     val p = vm.latest
     val state = rememberLazyListState()
     state.OnNearEnd { p.loadMore() }
+    var showLines by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     PullToRefreshBox(
         isRefreshing = p.refreshing,
@@ -104,7 +110,7 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
         modifier = Modifier.fillMaxSize().background(extra.background).statusBarsPadding(),
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
-        item(key = "hero") { HeroHeader(nav) }
+        item(key = "hero") { HeroHeader(nav, onLines = { showLines = true }) }
 
         // 排行榜：竖排列表，最多 10 条，只取标题
         val hotState = vm.hot
@@ -141,6 +147,17 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
             }
         }
     }
+    }
+
+    if (showLines) {
+        LineSwitcherSheet(
+            onDismiss = { showLines = false },
+            onSwitched = { line ->
+                showLines = false
+                vm.refreshAll()
+                scope.launch { runCatching { net.ycoo.forum.data.Repo.refreshSession() } }
+            },
+        )
     }
 }
 
@@ -208,7 +225,7 @@ private fun RankRow(rank: Int, title: String, extra: String = "", onClick: () ->
 }
 
 @Composable
-private fun HeroHeader(nav: NavController) {
+private fun HeroHeader(nav: NavController, onLines: () -> Unit) {
     val extra = LocalYcooExtra.current
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
@@ -219,9 +236,30 @@ private fun HeroHeader(nav: NavController) {
             Spacer(Modifier.height(2.dp))
             Text("书源 · 资源 · 交流", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        LinePill(onClick = onLines)
+        Spacer(Modifier.width(10.dp))
         RoundIconButton(Icons.Outlined.CalendarMonth, "签到") { nav.navigate("sign") }
         Spacer(Modifier.width(10.dp))
         RoundIconButton(Icons.Outlined.Search, "搜索") { nav.navigate(Routes.search()) }
+    }
+}
+
+/** 右上角线路按钮：显示当前线路名，点击打开切换面板。 */
+@Composable
+private fun LinePill(onClick: () -> Unit) {
+    val extra = LocalYcooExtra.current
+    val cur = Mirrors.all.firstOrNull { it.isCurrent }?.name ?: "线路"
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(extra.card)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.SwapHoriz, "切换线路", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.width(5.dp))
+        Text(cur, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
