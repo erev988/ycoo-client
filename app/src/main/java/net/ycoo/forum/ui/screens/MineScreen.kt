@@ -1,0 +1,243 @@
+package net.ycoo.forum.ui.screens
+
+import net.ycoo.forum.ui.theme.LocalYcooExtra
+import net.ycoo.forum.ui.components.SectionHeader
+import net.ycoo.forum.ui.components.AppCard
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.Leaderboard
+import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import kotlinx.coroutines.launch
+import net.ycoo.forum.data.GroupPerm
+import net.ycoo.forum.data.Repo
+import net.ycoo.forum.data.Session
+import net.ycoo.forum.data.Space
+import net.ycoo.forum.data.stripHtml
+import net.ycoo.forum.ui.Avatar
+import net.ycoo.forum.ui.Routes
+import net.ycoo.forum.ui.friendly
+
+class MineVm : ViewModel() {
+    var space by mutableStateOf<Space?>(null); private set
+    var perm by mutableStateOf<GroupPerm?>(null); private set
+    var loading by mutableStateOf(false); private set
+    var toast by mutableStateOf<String?>(null)
+
+    fun load() {
+        if (!Session.current.loggedIn) { space = null; perm = null; return }
+        loading = true
+        viewModelScope.launch {
+            runCatching { space = Repo.profile(null); perm = Repo.myPerm() }.onFailure { toast = it.friendly() }
+            loading = false
+        }
+    }
+
+    fun logout() = viewModelScope.launch {
+        runCatching { Repo.logout() }
+        space = null; perm = null
+    }
+}
+
+private val mineEntries = listOf(
+    Triple(Icons.AutoMirrored.Filled.Article, "我的主题", "threads"),
+    Triple(Icons.AutoMirrored.Filled.Comment, "我的回复", "replies"),
+    Triple(Icons.Default.Star, "收藏的帖子", "favthreads"),
+    Triple(Icons.Default.Bookmarks, "收藏的版块", "favforums"),
+)
+
+
+private val webEntries = listOf(
+    Triple(Icons.Default.MilitaryTech, "勋章中心", "medal"),
+    Triple(Icons.Default.TaskAlt, "任务中心", "task"),
+    Triple(Icons.Default.Inventory2, "道具中心", "magic"),
+    Triple(Icons.Default.Payments, "星币充值", "credit"),
+    Triple(Icons.Default.Groups, "兴趣圈", "group"),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
+    val session by Session.state.collectAsState()
+    LaunchedEffect(session.uid) { vm.load() }
+    val snack = remember { SnackbarHostState() }
+    LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
+    var confirmLogout by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = LocalYcooExtra.current.background,
+        snackbarHost = { SnackbarHost(snack) },
+        topBar = { TopAppBar(title = { Text("我的", fontWeight = FontWeight.Bold) }) },
+    ) { pad ->
+        if (!session.loggedIn) {
+            Column(
+                Modifier.padding(pad).fillMaxSize().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Default.AccountCircle, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                Text("登录后可回帖、发帖、收藏和签到")
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { nav.navigate(Routes.LOGIN) }) { Text("登录 / 注册") }
+            }
+            return@Scaffold
+        }
+
+        val extra = LocalYcooExtra.current
+        Column(
+            Modifier.padding(pad).fillMaxSize().background(extra.background).verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+        ) {
+            // 资料头卡片
+            AppCard(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                onClick = { nav.navigate(Routes.user(session.uid)) },
+                contentPadding = PaddingValues(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(session.uid, 60.dp, session.username)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(session.username, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        val group = stripHtml(vm.space?.group?.grouptitle ?: vm.perm?.grouptitle.orEmpty())
+                        if (group.isNotEmpty()) Text(group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                        vm.space?.let {
+                            Text(
+                                "积分 ${it.credits} · 星币 ${it.extcredits4} · 经验 ${it.extcredits2}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = extra.faint,
+                            )
+                        }
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = extra.faint)
+                }
+            }
+
+            SectionHeader("我的内容", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
+            MenuGroup {
+                MenuRow(Icons.Default.AccountCircle, "个人主页") { nav.navigate(Routes.user(session.uid)) }
+                mineEntries.forEach { e ->
+                    MenuRow(e.first, e.second) { nav.navigate(Routes.myList(e.third)) }
+                }
+            }
+
+            SectionHeader("签到 · 排行", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
+            MenuGroup {
+                MenuRow(Icons.Default.EditCalendar, "每日签到") { nav.navigate("sign") }
+                MenuRow(Icons.Default.Leaderboard, "积分排行") { nav.navigate("rank") }
+            }
+
+            SectionHeader("更多", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
+            MenuGroup {
+                MenuRow(Icons.Default.Palette, "外观（配色 / 深色）") { nav.navigate("theme") }
+                webEntries.forEach { e ->
+                    MenuRow(e.first, e.second) { nav.navigate(Routes.more(e.third)) }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            MenuGroup {
+                MenuRow(Icons.AutoMirrored.Filled.ExitToApp, "退出登录", danger = true) { confirmLogout = true }
+            }
+        }
+    }
+
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("退出登录？") },
+            text = { Text("会清除本机保存的登录状态。") },
+            confirmButton = { TextButton(onClick = { confirmLogout = false; vm.logout() }) { Text("退出") } },
+            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("取消") } },
+        )
+    }
+}
+
+@Composable
+private fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
+    AppCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 0.dp),
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun MenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val extra = LocalYcooExtra.current
+    val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = extra.faint, modifier = Modifier.size(18.dp))
+    }
+}

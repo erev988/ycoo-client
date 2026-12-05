@@ -1,0 +1,277 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package net.ycoo.forum.ui.screens
+
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import kotlinx.coroutines.launch
+import net.ycoo.forum.data.Forum
+import net.ycoo.forum.data.GuideThread
+import net.ycoo.forum.data.HotItem
+import net.ycoo.forum.data.Mirrors
+import net.ycoo.forum.data.Repo
+import net.ycoo.forum.data.ThreadItem
+import net.ycoo.forum.ui.EmptyBox
+import net.ycoo.forum.ui.ErrorBox
+import net.ycoo.forum.ui.ListFooter
+import net.ycoo.forum.ui.Load
+import net.ycoo.forum.ui.LoadingBox
+import net.ycoo.forum.ui.OnNearEnd
+import net.ycoo.forum.ui.Routes
+import net.ycoo.forum.ui.ThreadCard
+import net.ycoo.forum.ui.components.AppCard
+import net.ycoo.forum.ui.components.SectionHeader
+import net.ycoo.forum.ui.decodeHtmlEntities
+import net.ycoo.forum.ui.friendly
+import net.ycoo.forum.ui.paged
+import net.ycoo.forum.ui.theme.LocalYcooExtra
+
+class HomeVm : ViewModel() {
+    var hot by mutableStateOf<Load<List<HotItem>>>(Load.Loading); private set
+    var forums by mutableStateOf<Map<String, Forum>>(emptyMap()); private set
+    var tidForum by mutableStateOf<Map<String, String>>(emptyMap()); private set
+
+    val latest = paged<GuideThread>({ it.tid }) { page ->
+        val list = Repo.guideThreads(page).filter { it.forum != "灌水区" }
+        list to list.isNotEmpty()
+    }
+
+    init { loadHot(); latest.refresh() }
+
+    fun refreshAll() { loadHot(); latest.refresh() }
+
+    fun loadHot() {
+        hot = Load.Loading
+        viewModelScope.launch { hot = runCatching { Repo.rankSeven() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
+    }
+}
+
+@Composable
+fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
+    val extra = LocalYcooExtra.current
+    val p = vm.latest
+    val state = rememberLazyListState()
+    state.OnNearEnd { p.loadMore() }
+    var showLines by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    PullToRefreshBox(
+        isRefreshing = p.refreshing,
+        onRefresh = { vm.refreshAll() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize().background(extra.background).statusBarsPadding(),
+        contentPadding = PaddingValues(bottom = 16.dp),
+    ) {
+        item(key = "hero") { HeroHeader(nav, onLines = { showLines = true }) }
+
+        // 排行榜：竖排列表，最多 10 条，只取标题
+        val hotState = vm.hot
+        if (hotState is Load.Ok) {
+            val top = hotState.data.take(10)
+            if (top.isNotEmpty()) {
+                item(key = "rank_title") {
+                    SectionHeader("七日排行榜", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp))
+                }
+                item(key = "rank_list") {
+                    AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                        top.forEachIndexed { i, item ->
+                            RankRow(rank = i + 1, title = decodeHtmlEntities(item.title), extra = item.extra) { nav.navigate(Routes.thread(item.tid)) }
+                            if (i < top.lastIndex) androidx.compose.material3.HorizontalDivider(color = extra.hairline)
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "latest_title") {
+            SectionHeader("最新", subtitle = "全站新帖", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 6.dp))
+        }
+
+        when {
+            !p.loadedOnce && p.items.isEmpty() -> item { LoadingBox(Modifier.fillMaxWidth().height(200.dp)) }
+            p.firstError != null && p.items.isEmpty() -> item { ErrorBox(p.firstError!!, onRetry = { p.refresh() }, modifier = Modifier.fillMaxWidth().height(220.dp)) }
+            else -> {
+                if (p.items.isEmpty()) item { EmptyBox("暂无帖子") }
+                items(p.items, key = { it.tid }) { g ->
+                    GuideCard(g) { nav.navigate(Routes.thread(g.tid)) }
+                }
+                item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
+            }
+        }
+    }
+    }
+
+    if (showLines) {
+        LineSwitcherSheet(
+            onDismiss = { showLines = false },
+            onSwitched = { line ->
+                showLines = false
+                vm.refreshAll()
+                scope.launch { runCatching { net.ycoo.forum.data.Repo.refreshSession() } }
+            },
+        )
+    }
+}
+
+@Composable
+private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
+    val extra = LocalYcooExtra.current
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(g.forum.ifBlank { "论坛" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            Spacer(Modifier.width(8.dp))
+            if (g.author.isNotBlank()) {
+                Text(g.author, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            if (g.time.isNotBlank()) Text(g.time, style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(decodeHtmlEntities(g.title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (g.summary.isNotBlank()) {
+            Spacer(Modifier.height(5.dp))
+            Text(g.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (g.images.isNotEmpty()) {
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (url in g.images.take(3)) AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.weight(1f).height(120.dp).clip(RoundedCornerShape(10.dp)).background(extra.sunken),
+                )
+                repeat(3 - g.images.take(3).size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RankRow(rank: Int, title: String, extra: String = "", onClick: () -> Unit) {
+    val extra2 = LocalYcooExtra.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
+                .background(if (rank <= 3) MaterialTheme.colorScheme.primary else extra2.sunken),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "$rank",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (rank <= 3) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (extra.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(extra, style = MaterialTheme.typography.labelSmall, color = extra2.faint, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun HeroHeader(nav: NavController, onLines: () -> Unit) {
+    val extra = LocalYcooExtra.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("源论坛", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text("书源 · 资源 · 交流", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LinePill(onClick = onLines)
+        Spacer(Modifier.width(10.dp))
+        RoundIconButton(Icons.Outlined.CalendarMonth, "签到") { nav.navigate("sign") }
+        Spacer(Modifier.width(10.dp))
+        RoundIconButton(Icons.Outlined.Search, "搜索") { nav.navigate(Routes.search()) }
+    }
+}
+
+/** 右上角线路按钮：显示当前线路名，点击打开切换面板。 */
+@Composable
+private fun LinePill(onClick: () -> Unit) {
+    val extra = LocalYcooExtra.current
+    val cur = Mirrors.all.firstOrNull { it.isCurrent }?.name ?: "线路"
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(extra.card)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.SwapHoriz, "切换线路", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.width(5.dp))
+        Text(cur, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, cd: String, onClick: () -> Unit) {
+    val extra = LocalYcooExtra.current
+    Box(
+        Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(50))
+            .background(extra.card)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = cd, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp)) }
+}
