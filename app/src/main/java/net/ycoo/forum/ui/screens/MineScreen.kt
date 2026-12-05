@@ -89,9 +89,11 @@ class MineVm(private val account: AccountRepository) : ViewModel() {
     var toast by mutableStateOf<String?>(null)
 
     fun load() {
-        if (!Session.current.loggedIn) { space = null; perm = null; return }
-        loading = true
         viewModelScope.launch {
+            // Cookie 可能仍然有效，只是会话快照还没填充（例如刚启动或进程被回收后恢复）
+            if (!Session.current.loggedIn) runCatching { account.refreshSession() }
+            if (!Session.current.loggedIn) { space = null; perm = null; return@launch }
+            loading = true
             runCatching { space = account.profile(null); perm = account.perm() }.onFailure { toast = it.friendly() }
             loading = false
         }
