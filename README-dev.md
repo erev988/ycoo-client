@@ -241,4 +241,4 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 
 ---
 
-重构全过程见 [`docs/refactor/2026-12-05-data-layer-review.md`](docs/refactor/2026-12-05-data-layer-review.md)。MIT License。
+MIT License。
