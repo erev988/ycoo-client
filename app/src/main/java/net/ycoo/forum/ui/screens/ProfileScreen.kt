@@ -72,6 +72,9 @@ import net.ycoo.forum.ui.components.PillTabs
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.paged
 import net.ycoo.forum.ui.theme.LocalYcooExtra
+import net.ycoo.forum.ui.components.SkeletonRows
+import net.ycoo.forum.ui.components.SkeletonThreadList
+import androidx.compose.foundation.layout.Box
 
 /** 用户帖子（按作者搜索）分页 */
 class UserPostsVm(private val discovery: DiscoveryRepository) : ViewModel() {
@@ -115,7 +118,7 @@ fun ProfileScreen(
 
     Scaffold(containerColor = extra.background, snackbarHost = { SnackbarHost(snack) }, topBar = { BackBar(nav, "用户资料") }) { pad ->
         when {
-            loading -> LoadingBox(Modifier.padding(pad))
+            loading -> Box(Modifier.padding(pad).fillMaxSize()) { SkeletonRows(6) }
             error != null -> ErrorBox(error!!, onRetry = { reload++ }, modifier = Modifier.padding(pad))
             space != null -> {
                 val s = space!!
@@ -220,7 +223,7 @@ private fun UserPosts(nav: NavController, vm: UserPostsVm, modifier: Modifier = 
     val state = rememberLazyListState()
     state.OnNearEnd { p.loadMore() }
     when {
-        !p.loadedOnce -> LoadingBox(modifier)
+        !p.loadedOnce -> Box(modifier) { SkeletonThreadList(3, showImages = false) }
         p.firstError != null && p.items.isEmpty() -> ErrorBox(p.firstError!!, onRetry = { p.refresh() }, modifier = modifier)
         p.items.isEmpty() -> EmptyBox("还没有发表过帖子", modifier)
         else -> LazyColumn(state = state, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -249,7 +252,7 @@ private fun UserReplies(nav: NavController, vm: UserRepliesVm, modifier: Modifie
     val state = rememberLazyListState()
     state.OnNearEnd { p.loadMore() }
     when {
-        !p.loadedOnce -> LoadingBox(modifier)
+        !p.loadedOnce -> Box(modifier) { SkeletonThreadList(3, showImages = false) }
         p.firstError != null && p.items.isEmpty() -> ErrorBox(p.firstError!!, onRetry = { p.refresh() }, modifier = modifier)
         p.items.isEmpty() -> EmptyBox("还没有回复过帖子", modifier)
         else -> LazyColumn(state = state, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {

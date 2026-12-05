@@ -54,6 +54,7 @@ import net.ycoo.forum.ui.Load
 import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.friendly
+import net.ycoo.forum.ui.components.SkeletonRows
 
 class SignVm(private val sign: SignRepository) : ViewModel() {
     var info by mutableStateOf<SignInfoView?>(null); private set
@@ -115,7 +116,7 @@ fun SignScreen(nav: NavController, vm: SignVm = viewModel { SignVm(AppContainer.
                 }
             }
             when (val r = vm.rank) {
-                Load.Loading -> LoadingBox()
+                Load.Loading -> SkeletonRows(8, leadingCircle = false)
                 is Load.Err -> ErrorBox(r.message, onRetry = { vm.loadRank(vm.op) })
                 is Load.Ok -> if (r.data.isEmpty()) EmptyBox("暂无数据") else LazyColumn {
                     itemsIndexed(r.data) { i, row ->
@@ -146,7 +147,7 @@ fun RankScreen(nav: NavController, vm: RankVm = viewModel { RankVm(AppContainer.
     Scaffold(topBar = { BackBar(nav, "积分排行") }) { pad ->
         Box(Modifier.padding(pad)) {
             when (val s = vm.state) {
-                Load.Loading -> LoadingBox()
+                Load.Loading -> SkeletonRows(8, leadingCircle = false)
                 is Load.Err -> ErrorBox(s.message, onRetry = { vm.load() })
                 is Load.Ok -> if (s.data.isEmpty()) EmptyBox("暂无数据") else LazyColumn {
                     itemsIndexed(s.data, key = { _, u -> u.uid.value }) { i, u ->

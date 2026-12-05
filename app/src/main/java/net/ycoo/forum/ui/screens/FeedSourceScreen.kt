@@ -55,6 +55,7 @@ import net.ycoo.forum.ui.ErrorBox
 import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.components.AppCard
 import net.ycoo.forum.ui.theme.LocalYcooExtra
+import net.ycoo.forum.ui.components.SkeletonRows
 
 /**
  * 首页信息源选择：勾选想要的版块作为「最新」的信息来源。
@@ -119,7 +120,7 @@ fun FeedSourceScreen(
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().background(extra.background)) {
             when {
-                vm.loading -> LoadingBox()
+                vm.loading -> SkeletonRows(8, leadingCircle = false)
                 vm.error != null -> ErrorBox(vm.error!!, onRetry = { vm.retry() })
                 else -> Column(Modifier.fillMaxSize()) {
                     Text(

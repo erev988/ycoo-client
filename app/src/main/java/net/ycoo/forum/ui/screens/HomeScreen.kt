@@ -77,6 +77,7 @@ import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.paged
 import net.ycoo.forum.ui.relTime
 import net.ycoo.forum.ui.theme.LocalYcooExtra
+import net.ycoo.forum.ui.components.SkeletonGuideList
 
 class HomeVm(
     private val repo: DiscoveryRepository,
@@ -182,7 +183,7 @@ fun HomeScreen(
         }
 
         when {
-            !p.loadedOnce && p.items.isEmpty() -> item { LoadingBox(Modifier.fillMaxWidth().height(200.dp)) }
+            !p.loadedOnce && p.items.isEmpty() -> item { SkeletonGuideList(4) }
             p.firstError != null && p.items.isEmpty() -> item { ErrorBox(p.firstError!!, onRetry = { p.refresh() }, modifier = Modifier.fillMaxWidth().height(220.dp)) }
             else -> {
                 if (p.items.isEmpty()) item { EmptyBox("暂无帖子") }

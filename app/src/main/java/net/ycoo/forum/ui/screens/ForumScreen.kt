@@ -67,6 +67,7 @@ import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.openExternal
 import net.ycoo.forum.ui.paged
 import net.ycoo.forum.data.stripHtml
+import net.ycoo.forum.ui.components.SkeletonThreadList
 
 class ForumVm(private val repo: ForumRepository) : ViewModel() {
     var fid = ""; private set
@@ -145,7 +146,7 @@ fun ForumScreen(
         Column(Modifier.padding(pad).background(LocalYcooExtra.current.background)) {
             FilterBar(vm)
             when {
-                !p.loadedOnce && p.items.isEmpty() -> LoadingBox()
+                !p.loadedOnce && p.items.isEmpty() -> SkeletonThreadList(5)
                 p.firstError != null && p.items.isEmpty() -> ErrorBox(p.firstError!!, onRetry = { p.refresh() }, extra = {
                     TextButton(onClick = { nav.navigate(Routes.web(AppContainer.siteLinks.forumWeb(fid))) }) { Text("用网页打开") }
                 })

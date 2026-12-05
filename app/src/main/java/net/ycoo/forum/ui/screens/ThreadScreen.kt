@@ -106,6 +106,7 @@ import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.paged
 import net.ycoo.forum.ui.rememberStorageWriteRequester
 import net.ycoo.forum.ui.relTime
+import net.ycoo.forum.ui.components.SkeletonFloorList
 
 class ThreadVm(
     private val repo: ThreadRepository,
@@ -352,7 +353,7 @@ fun ThreadScreen(
     ) { pad ->
         Box(Modifier.padding(pad)) {
             when {
-                !p.loadedOnce && p.items.isEmpty() -> LoadingBox()
+                !p.loadedOnce && p.items.isEmpty() -> SkeletonFloorList()
                 p.firstError != null && p.items.isEmpty() -> ErrorBox(p.firstError!!, onRetry = { p.refresh() }, extra = {
                     TextButton(onClick = { nav.navigate(Routes.web(webUrl)) }) { Text("用网页打开") }
                 })
