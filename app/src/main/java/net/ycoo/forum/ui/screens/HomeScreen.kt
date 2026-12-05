@@ -65,6 +65,7 @@ import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.OnNearEnd
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.ThreadCard
+import net.ycoo.forum.ui.ThreadImageRow
 import net.ycoo.forum.ui.components.AppCard
 import net.ycoo.forum.ui.components.SectionHeader
 import net.ycoo.forum.ui.countText
@@ -192,15 +193,7 @@ private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
         }
         if (g.images.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (url in g.images.take(3)) AsyncImage(
-                    model = url,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.weight(1f).height(120.dp).clip(RoundedCornerShape(10.dp)).background(extra.sunken),
-                )
-                repeat(3 - g.images.take(3).size) { Spacer(Modifier.weight(1f)) }
-            }
+            ThreadImageRow(g.images)
         }
         // 元数据：回复 / 浏览
         val meta = buildList {

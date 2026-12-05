@@ -1,6 +1,7 @@
 package net.ycoo.forum.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,18 +91,7 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
 
         if (hasImg) {
             Spacer(Modifier.height(9.dp))
-            val extra2 = LocalYcooExtra.current
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val imgs = t.attachmentImagePreviewList.take(3)
-                for (img in imgs) AsyncImage(
-                    model = Api.BASE + "data/attachment/forum/" + img.attachment,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.weight(1f).height(120.dp)
-                        .clip(RoundedCornerShape(10.dp)).background(extra2.sunken),
-                )
-                repeat(3 - imgs.size) { Spacer(Modifier.weight(1f)) }
-            }
+            ThreadImageRow(t.attachmentImagePreviewList.take(3).map { Api.BASE + "data/attachment/forum/" + it.attachment })
         }
 
         // 状态标签
@@ -141,3 +131,40 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
 // 兼容旧调用名
 @Composable
 fun ThreadRow(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) = ThreadCard(t, forumName, onClick)
+
+
+/**
+ * 帖子卡片图片行：
+ * - 单图：按图片自身宽高比显示（只约束宽度比例、不限高），不留灰底条、不裁切；
+ * - 多图（2~3）：等比方格，内容按 Fit 完整显示。
+ * 都不做裁切放大，符合“可缩放不裁切”的要求。
+ */
+@Composable
+fun ThreadImageRow(urls: List<String>, modifier: Modifier = Modifier, onImageClick: ((String) -> Unit)? = null) {
+    val extra = LocalYcooExtra.current
+    val list = urls.filter { it.isNotBlank() }.take(3)
+    if (list.isEmpty()) return
+    fun cell(u: String) = if (onImageClick != null) Modifier.clickable { onImageClick(u) } else Modifier
+    if (list.size == 1) {
+        val u = list[0]
+        AsyncImage(
+            model = u,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = modifier.fillMaxWidth(0.62f)
+                .clip(RoundedCornerShape(10.dp)).background(extra.sunken)
+                .then(cell(u)),
+        )
+    } else {
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (u in list) AsyncImage(
+                model = u,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.weight(1f).aspectRatio(1f)
+                    .clip(RoundedCornerShape(10.dp)).background(extra.sunken)
+                    .then(cell(u)),
+            )
+        }
+    }
+}
