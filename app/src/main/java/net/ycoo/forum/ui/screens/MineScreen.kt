@@ -87,10 +87,13 @@ import net.ycoo.forum.core.model.isNewerVersion
 import net.ycoo.forum.core.model.UpdateInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.heightIn
+import net.ycoo.forum.domain.library.UpdateInstaller
+import androidx.compose.material3.LinearProgressIndicator
 
 class MineVm(
     private val account: AccountRepository,
     private val updates: UpdateChecker,
+    private val installer: UpdateInstaller,
 ) : ViewModel() {
     var space by mutableStateOf<ProfileView?>(null); private set
     var perm by mutableStateOf<PermView?>(null); private set
@@ -116,6 +119,25 @@ class MineVm(
 
     fun dismissUpdate() { update = UpdateState.Idle }
 
+    /** 应用内更新：下载 APK 并交给系统安装器 */
+    fun downloadAndInstall(info: UpdateInfo) {
+        if (update is UpdateState.Downloading) return
+        update = UpdateState.Downloading(info, 0f)
+        viewModelScope.launch {
+            var lastPct = -1
+            runCatching {
+                installer.downloadAndInstall(info) { p ->
+                    val pct = (p * 100).toInt()
+                    if (pct != lastPct) {
+                        lastPct = pct
+                        update = UpdateState.Downloading(info, p)
+                    }
+                }
+            }.onSuccess { update = UpdateState.Idle }
+                .onFailure { update = UpdateState.Idle; toast = it.friendly() }
+        }
+    }
+
     fun load() {
         viewModelScope.launch {
             // Cookie 可能仍然有效，只是会话快照还没填充（例如刚启动或进程被回收后恢复）
@@ -138,6 +160,7 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data class Available(val info: UpdateInfo) : UpdateState
+    data class Downloading(val info: UpdateInfo, val progress: Float) : UpdateState
 }
 
 private val mineEntries = listOf(
@@ -162,7 +185,7 @@ private val toolEntries = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.accountRepository, AppContainer.updateChecker) }) {
+fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.accountRepository, AppContainer.updateChecker, AppContainer.updateInstaller) }) {
     val session by Session.state.collectAsState()
     val ctx = LocalContext.current
     val appVersion = remember {
@@ -280,6 +303,22 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.
             text = { Text("正在获取最新版本…") },
             confirmButton = {},
         )
+        is UpdateState.Downloading -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text("正在下载更新") },
+            text = {
+                Column {
+                    LinearProgressIndicator(progress = { u.progress }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "已下载 ${(u.progress * 100).toInt()}% · v${u.info.version}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalYcooExtra.current.faint,
+                    )
+                }
+            },
+            confirmButton = {},
+        )
         is UpdateState.Available -> {
             val info = u.info
             AlertDialog(
@@ -295,12 +334,14 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.
                     }
                 },
                 confirmButton = {
+                    TextButton(onClick = { vm.downloadAndInstall(info) }) { Text("应用内更新") }
+                },
+                dismissButton = {
                     TextButton(onClick = {
                         vm.dismissUpdate()
                         nav.navigate(Routes.web(info.pageUrl, "检查更新"))
-                    }) { Text("去下载") }
+                    }) { Text("网页下载") }
                 },
-                dismissButton = { TextButton(onClick = { vm.dismissUpdate() }) { Text("稍后") } },
             )
         }
         else -> Unit

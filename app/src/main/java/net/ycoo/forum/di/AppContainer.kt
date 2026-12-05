@@ -17,6 +17,7 @@ import net.ycoo.forum.data.remote.action.PayAction
 import net.ycoo.forum.data.remote.discuz.DiscuzAttachmentFetcher
 import net.ycoo.forum.data.remote.discuz.DiscuzClient
 import net.ycoo.forum.data.remote.dto.CommonDto
+import net.ycoo.forum.data.remote.github.ApkUpdateInstaller
 import net.ycoo.forum.data.remote.github.GitHubReleaseClient
 import net.ycoo.forum.data.repository.AccountRepositoryImpl
 import net.ycoo.forum.data.repository.AttachmentRepositoryImpl
@@ -43,6 +44,7 @@ import net.ycoo.forum.domain.library.DownloadRepository
 import net.ycoo.forum.domain.library.HistoryStore
 import net.ycoo.forum.domain.library.MyContentRepository
 import net.ycoo.forum.domain.library.UpdateChecker
+import net.ycoo.forum.domain.library.UpdateInstaller
 import net.ycoo.forum.domain.wellbeing.SignRepository
 
 /**
@@ -71,6 +73,7 @@ object AppContainer {
     private var _siteLinks: SiteLinks? = null
     private var _feedPreference: FeedPreference? = null
     private var _updateChecker: UpdateChecker? = null
+    private var _updateInstaller: UpdateInstaller? = null
 
     private fun <T> ready(v: T?): T = v ?: error("AppContainer 尚未初始化，请在 Application.onCreate 调用 init()")
 
@@ -90,6 +93,7 @@ object AppContainer {
     val siteLinks: SiteLinks get() = ready(_siteLinks)
     val feedPreference: FeedPreference get() = ready(_feedPreference)
     val updateChecker: UpdateChecker get() = ready(_updateChecker)
+    val updateInstaller: UpdateInstaller get() = ready(_updateInstaller)
 
     fun init(context: Context) {
         if (_ready) return
@@ -143,5 +147,6 @@ object AppContainer {
         _compose = ComposeRepositoryImpl(client, ComposeActions(client, session))
         _sign = SignRepositoryImpl(client, session)
         _updateChecker = GitHubReleaseClient(Api.client)
+        _updateInstaller = ApkUpdateInstaller(context.applicationContext, Api.client)
     }
 }

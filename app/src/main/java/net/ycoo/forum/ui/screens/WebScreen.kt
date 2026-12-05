@@ -39,6 +39,12 @@ import kotlinx.coroutines.launch
 import net.ycoo.forum.data.Api
 import net.ycoo.forum.di.AppContainer
 import net.ycoo.forum.ui.BackBar
+import net.ycoo.forum.ui.openExternal
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.Icons
 
 /**
  * 内置网页容器（自动加 mobile=2）。
@@ -50,13 +56,20 @@ import net.ycoo.forum.ui.BackBar
 fun WebScreen(nav: NavController, url: String, title: String) {
     var progress by remember { mutableIntStateOf(0) }
     var webRef by remember { mutableStateOf<WebView?>(null) }
+    val ctx = LocalContext.current
 
     // 进入前把 OkHttp 的 Cookie 灌进 WebView，保证网页里也是登录态
     remember(url) { Api.cookies.syncAllToWebView() }
 
     BackHandler(enabled = webRef?.canGoBack() == true) { webRef?.goBack() }
 
-    Scaffold(topBar = { BackBar(nav, title.ifBlank { "网页" }) }) { pad ->
+    Scaffold(topBar = {
+        BackBar(nav, title.ifBlank { "网页" }, actions = {
+            IconButton(onClick = { openExternal(ctx, webRef?.url ?: url) }) {
+                Icon(Icons.Default.OpenInBrowser, "在浏览器打开")
+            }
+        })
+    }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
