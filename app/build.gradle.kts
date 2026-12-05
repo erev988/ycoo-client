@@ -20,8 +20,24 @@ android {
         applicationId = "net.ycoo.forum"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.30.0"
+        versionCode = 31
+        versionName = "0.31.0"
+    }
+
+    // 正式签名：CI / 本地通过环境变量提供 keystore；缺省时退回 debug 签名（仅本地调试用）。
+    val ksFile = System.getenv("KEYSTORE_FILE")
+    val ksPass = System.getenv("KEYSTORE_PASSWORD")
+    val ksAlias = System.getenv("KEY_ALIAS")
+    val ksKeyPass = System.getenv("KEY_PASSWORD")
+    signingConfigs {
+        if (ksFile != null && ksPass != null && ksAlias != null && ksKeyPass != null && file(ksFile).exists()) {
+            create("release") {
+                storeFile = file(ksFile)
+                storePassword = ksPass
+                keyAlias = ksAlias
+                keyPassword = ksKeyPass
+            }
+        }
     }
 
     buildTypes {
@@ -31,7 +47,7 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (ksFile != null && file(ksFile).exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 
