@@ -4,6 +4,7 @@ package net.ycoo.forum.ui.screens
 
 import net.ycoo.forum.ui.theme.LocalYcooExtra
 import net.ycoo.forum.ui.components.AppCard
+import net.ycoo.forum.ui.components.YcooTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -115,12 +116,12 @@ fun SearchScreen(nav: NavController, vm: SearchVm = androidx.lifecycle.viewmodel
             TopAppBar(
                 navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
                 title = {
-                    OutlinedTextField(
-                        text, { text = it }, singleLine = true,
-                        placeholder = { Text("搜索帖子") },
+                    YcooTextField(
+                        value = text, onValueChange = { text = it }, singleLine = true,
+                        placeholder = "搜索帖子",
+                        modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { kb?.hide(); vm.search(text) }),
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 },
                 actions = {

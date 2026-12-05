@@ -91,6 +91,7 @@ import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.OnNearEnd
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.components.AppCard
+import net.ycoo.forum.ui.components.YcooTextField
 import net.ycoo.forum.ui.components.TagChip
 import net.ycoo.forum.ui.theme.LocalYcooExtra
 import net.ycoo.forum.ui.countText
@@ -325,10 +326,10 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
                 Text("回复帖子", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    replyText, { replyText = it },
-                    placeholder = { Text("说点什么…") },
-                    minLines = 3, modifier = Modifier.fillMaxWidth(),
+                YcooTextField(
+                    value = replyText, onValueChange = { replyText = it },
+                    placeholder = "说点什么…",
+                    minLines = 4, modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
