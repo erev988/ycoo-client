@@ -56,6 +56,7 @@ import net.ycoo.forum.data.HotItem
 import net.ycoo.forum.data.Mirrors
 import net.ycoo.forum.data.Repo
 import net.ycoo.forum.data.ThreadItem
+import net.ycoo.forum.ui.Avatar
 import net.ycoo.forum.ui.EmptyBox
 import net.ycoo.forum.ui.ErrorBox
 import net.ycoo.forum.ui.ListFooter
@@ -66,6 +67,7 @@ import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.ThreadCard
 import net.ycoo.forum.ui.components.AppCard
 import net.ycoo.forum.ui.components.SectionHeader
+import net.ycoo.forum.ui.countText
 import net.ycoo.forum.ui.decodeHtmlEntities
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.paged
@@ -165,21 +167,28 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
 private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
     val extra = LocalYcooExtra.current
     AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), onClick = onClick) {
+        // 作者行：头像 + 昵称 + 版块 + 时间（与板块卡片一致）
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(g.forum.ifBlank { "论坛" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            Avatar(g.authorId, 24.dp, g.author)
             Spacer(Modifier.width(8.dp))
-            if (g.author.isNotBlank()) {
-                Text(g.author, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(
+                g.author.ifBlank { "匿名" },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            if (g.forum.isNotBlank()) {
+                Text(g.forum, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
             }
-            Spacer(Modifier.weight(1f))
             if (g.time.isNotBlank()) Text(g.time, style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(7.dp))
         Text(decodeHtmlEntities(g.title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (g.summary.isNotBlank()) {
             Spacer(Modifier.height(5.dp))
-            Text(g.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(decodeHtmlEntities(g.summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (g.images.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
@@ -193,6 +202,13 @@ private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
                 repeat(3 - g.images.take(3).size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        // 元数据：回复 / 浏览
+        val meta = buildList {
+            if ((g.replies.toIntOrNull() ?: 0) > 0) add("${countText(g.replies)} 回复")
+            if ((g.views.toIntOrNull() ?: 0) > 0) add("${countText(g.views)} 浏览")
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(meta.joinToString(" · ").ifEmpty { "暂无回复" }, style = MaterialTheme.typography.labelSmall, color = extra.faint)
     }
 }
 

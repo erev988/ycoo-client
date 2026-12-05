@@ -666,19 +666,26 @@ object Repo {
     suspend fun guideThreads(page: Int): List<GuideThread> {
         val html = Api.getText("forum.php?mod=guide&view=newthread&index=1&mobile=2&page=$page")
         val doc = Jsoup.parse(html, Api.BASE)
-        return doc.select(".mmlist_li_box").mapNotNull { box ->
-            val a = box.selectFirst("h2 a[href*=thread-]") ?: return@mapNotNull null
+        // 每条 = li.forumlist_li：作者/时间在外层顶部，正文与图片在 .mmlist_li_box，版块与数据在底部
+        return doc.select("li.forumlist_li").mapNotNull { li ->
+            val box = li.selectFirst(".mmlist_li_box") ?: li
+            val a = box.selectFirst("h2 a[href*=thread-]") ?: li.selectFirst("h2 a[href*=thread-]") ?: return@mapNotNull null
             val tid = Regex("thread-(\\d+)-").find(a.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
             val title = ElementClean(a).ifBlank { return@mapNotNull null }
+            val uid = li.selectFirst("a[href*=space][href*=uid=], a[href*=uid=]")
+                ?.let { Regex("uid=(\\d+)").find(it.attr("href"))?.groupValues?.get(1) }.orEmpty()
+            val nums = li.select(".comiis_xznalist_bottom span.comiis_tm").map { it.text().replace(PUA, "").trim() }
             GuideThread(
                 tid = tid,
                 title = title,
-                summary = box.selectFirst("a.f_b")?.text()?.replace(PUA,"")?.trim().orEmpty(),
-                forum = PUA.replace(guideForum(box), "").trim(),
-                author = box.selectFirst(".top_user")?.text()?.trim().orEmpty(),
-                time = box.selectFirst(".f_d")?.text()?.trim().orEmpty(),
-                images = box.select("img").mapNotNull { it.attr("src").takeIf { u -> u.isNotBlank() } }
-                    .filter { it.contains("data/attachment") }
+                summary = (box.selectFirst(".list_body") ?: box.selectFirst("a.f_b"))?.text()?.replace(PUA, "")?.trim().orEmpty(),
+                forum = PUA.replace(li.selectFirst(".comiis_xznalist_bk a[href*=forum-]")?.text() ?: guideForum(box), "").trim(),
+                author = li.selectFirst(".top_user")?.text()?.trim().orEmpty(),
+                authorId = uid,
+                time = li.selectFirst(".f_d")?.text()?.trim().orEmpty(),
+                replies = nums.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: "0",
+                views = nums.getOrNull(2)?.takeIf { it.isNotEmpty() } ?: "0",
+                images = box.select("img[src*=data/attachment]").mapNotNull { it.attr("src").takeIf { u -> u.isNotBlank() } }
                     .map { if (it.startsWith("http")) it else Api.BASE + it.removePrefix("./") }
                     .distinct().take(3),
             )
@@ -712,7 +719,10 @@ data class GuideThread(
     val summary: String,
     val forum: String,
     val author: String,
+    val authorId: String = "",
     val time: String,
+    val replies: String = "0",
+    val views: String = "0",
     val images: List<String> = emptyList(),
 )
 

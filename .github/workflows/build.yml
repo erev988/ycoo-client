@@ -3,7 +3,15 @@ name: build
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (default v<versionName>)'
+        required: false
+
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -19,7 +27,6 @@ jobs:
           java-version: '17'
 
       # 用运行器预装的 Android SDK，手动接受许可并补齐 platform/build-tools。
-      # 不用 android-actions/setup-android：其 --licenses 自动接受在较新 cmdline-tools 下会卡住失败。
       - name: Android SDK licenses & packages
         run: |
           SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
@@ -34,7 +41,24 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug + release
+      # 正式签名 keystore 从仓库 Secret 解码；未配置时退回 debug 签名（CI 会提示但不出包失败）。
+      - name: Decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "keystore ready"
+          else
+            echo "::warning::未配置 KEYSTORE_BASE64，将使用 debug 签名"
+          fi
+
+      - name: Build release
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew --no-daemon --stacktrace assembleDebug assembleRelease
 
       - name: Upload debug APK
@@ -50,3 +74,36 @@ jobs:
           name: app-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
+
+      - name: Read version
+        id: ver
+        run: |
+          VN=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          VC=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts)
+          echo "name=$VN" >> "$GITHUB_OUTPUT"
+          echo "code=$VC" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v$VN" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stage release APK
+        run: cp app/build/outputs/apk/release/*.apk "ycoo-forum-${{ steps.ver.outputs.name }}-release.apk"
+
+      # 打 tag 或手动触发时才发布 Release；普通 push main 只跑构建。
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.tag }} · 源论坛客户端
+          body: |
+            源社区（ycoo.net）非官方 Android 客户端 · 全原生 Compose 实现。
+            版本：${{ steps.ver.outputs.name }}（versionCode ${{ steps.ver.outputs.code }}）
+            安装：下载下方 `ycoo-forum-${{ steps.ver.outputs.name }}-release.apk`（Android 8.0+）。
+            许可证：MIT
+          files: ycoo-forum-${{ steps.ver.outputs.name }}-release.apk
+          fail_on_unmatched_files: true
