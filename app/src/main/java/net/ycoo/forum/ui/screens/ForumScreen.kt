@@ -108,7 +108,13 @@ fun ForumScreen(
     LaunchedEffect(fid) { vm.start(fid) }
     val session by Session.state.collectAsState()
     val snack = remember { SnackbarHostState() }
-    LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
+    LaunchedEffect(vm.toast) {
+        // 先取出并清空，再挂起展示：否则离开页面时协程被取消，toast 不会被清掉，
+        // 回到该页面会重复弹同一条提示。
+        val msg = vm.toast ?: return@LaunchedEffect
+        vm.toast = null
+        snack.showSnackbar(msg)
+    }
     var menu by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val p = vm.list

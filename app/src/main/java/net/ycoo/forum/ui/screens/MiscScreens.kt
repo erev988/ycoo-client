@@ -86,7 +86,13 @@ class SignVm(private val sign: SignRepository) : ViewModel() {
 fun SignScreen(nav: NavController, vm: SignVm = viewModel { SignVm(AppContainer.signRepository) }) {
     LaunchedEffect(Unit) { vm.load() }
     val snack = remember { SnackbarHostState() }
-    LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
+    LaunchedEffect(vm.toast) {
+        // 先取出并清空，再挂起展示：否则离开页面时协程被取消，toast 不会被清掉，
+        // 回到该页面会重复弹同一条提示。
+        val msg = vm.toast ?: return@LaunchedEffect
+        vm.toast = null
+        snack.showSnackbar(msg)
+    }
     Scaffold(snackbarHost = { YcooSnackbarHost(snack) }, topBar = { BackBar(nav, "签到") }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val s = vm.info
