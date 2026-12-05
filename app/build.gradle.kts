@@ -20,23 +20,38 @@ android {
         applicationId = "net.ycoo.forum"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "0.33.0"
+        versionCode = 34
+        versionName = "0.34.0"
     }
 
     // 正式签名：CI / 本地通过环境变量提供 keystore；缺省时退回 debug 签名（仅本地调试用）。
+    // 正式签名：必须由环境变量提供 release keystore；不再回退 debug 签名。
     val ksFile = System.getenv("KEYSTORE_FILE")
     val ksPass = System.getenv("KEYSTORE_PASSWORD")
     val ksAlias = System.getenv("KEY_ALIAS")
     val ksKeyPass = System.getenv("KEY_PASSWORD")
+    val hasReleaseSigning = ksFile != null && ksPass != null && ksAlias != null &&
+        ksKeyPass != null && file(ksFile).exists()
     signingConfigs {
-        if (ksFile != null && ksPass != null && ksAlias != null && ksKeyPass != null && file(ksFile).exists()) {
+        if (hasReleaseSigning) {
             create("release") {
                 storeFile = file(ksFile)
                 storePassword = ksPass
                 keyAlias = ksAlias
                 keyPassword = ksKeyPass
             }
+        }
+    }
+    // 只在真正构建 release 时才要求签名，debug / 单测不需要 keystore。
+    gradle.taskGraph.whenReady {
+        val buildingRelease = allTasks.any {
+            it.name.startsWith("packageRelease") || it.name.startsWith("assembleRelease") || it.name.startsWith("bundleRelease")
+        }
+        if (buildingRelease && !hasReleaseSigning) {
+            throw GradleException(
+                "缺少 release 签名：请设置 KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD，" +
+                    "并确保 KEYSTORE_FILE 指向存在的 .jks 文件。"
+            )
         }
     }
 
@@ -47,7 +62,7 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (ksFile != null && file(ksFile).exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
 

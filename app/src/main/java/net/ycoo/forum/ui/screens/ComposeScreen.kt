@@ -65,8 +65,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.ycoo.forum.data.Api
-import net.ycoo.forum.data.Repo
-import net.ycoo.forum.data.Smiley
+import net.ycoo.forum.core.model.SmileyView
+import net.ycoo.forum.core.model.Tid
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.content.ComposeRepository
+import net.ycoo.forum.domain.content.ForumRepository
 import net.ycoo.forum.data.stripHtml
 import net.ycoo.forum.ui.BackBar
 import net.ycoo.forum.ui.Routes
@@ -75,7 +78,10 @@ import java.io.ByteArrayOutputStream
 
 data class Picked(val uri: Uri, val aid: String? = null, val url: String? = null, val error: String? = null)
 
-class ComposeVm : ViewModel() {
+class ComposeVm(
+    private val compose: ComposeRepository,
+    private val forums: ForumRepository,
+) : ViewModel() {
     var types by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var typeRequired by mutableStateOf(false); private set
     var typeid by mutableStateOf<String?>(null)
@@ -84,18 +90,18 @@ class ComposeVm : ViewModel() {
     var sending by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null)
     var doneTid by mutableStateOf<String?>(null); private set
-    var smilies by mutableStateOf<List<List<Smiley>>>(emptyList()); private set
+    var smilies by mutableStateOf<List<List<SmileyView>>>(emptyList()); private set
     private var started = false
 
     fun start(fid: String) {
         if (started) return; started = true
         if (fid.isNotEmpty()) viewModelScope.launch {
-            runCatching { Repo.forumDisplay(fid, 1) }.onSuccess {
-                types = it.types?.types.orEmpty().mapValues { (_, v) -> stripHtml(v) }
-                typeRequired = it.types?.required == "1" && types.isNotEmpty()
+            runCatching { forums.page(fid, 1, net.ycoo.forum.core.model.ForumSort.Default, null) }.onSuccess {
+                types = it.types.associate { t -> t.id to stripHtml(t.name) }
+                typeRequired = types.isNotEmpty()
             }
         }
-        viewModelScope.launch { runCatching { smilies = Repo.smilies() } }
+        viewModelScope.launch { runCatching { smilies = compose.smilies() } }
     }
 
     fun addImages(ctx: android.content.Context, uris: List<Uri>, fid: String) {
@@ -106,7 +112,7 @@ class ComposeVm : ViewModel() {
             viewModelScope.launch {
                 val r = runCatching {
                     val bytes = withContext(Dispatchers.IO) { compressImage(ctx, u) }
-                    Repo.uploadImage(fid, "img_${System.currentTimeMillis()}.jpg", "image/jpeg", bytes)
+                    compose.uploadImage(fid, "img_${System.currentTimeMillis()}.jpg", "image/jpeg", bytes)
                 }
                 val i = images.indexOfFirst { it.uri == u }
                 if (i >= 0) images[i] = r.fold({ Picked(u, it.aid, it.url) }, { Picked(u, error = it.friendly()) })
@@ -130,8 +136,8 @@ class ComposeVm : ViewModel() {
         sending = true; error = null
         viewModelScope.launch {
             runCatching {
-                if (tid.isNotEmpty()) { Repo.reply(tid, body, replyPid.ifEmpty { null }, aids); tid }
-                else Repo.newThread(fid, subject.trim(), body, typeid, aids)
+                if (tid.isNotEmpty()) { compose.reply(tid, body, replyPid.ifEmpty { null }, aids).value.ifEmpty { tid } }
+                else compose.newThread(fid, subject.trim(), body, typeid, aids).value
             }.onSuccess { doneTid = it }.onFailure { error = it.friendly() }
             sending = false
         }
@@ -156,7 +162,15 @@ private fun compressImage(ctx: android.content.Context, uri: Uri): ByteArray {
 }
 
 @Composable
-fun ComposeScreen(nav: NavController, tid: String, fid: String, replyPid: String, vm: ComposeVm = viewModel()) {
+fun ComposeScreen(
+    nav: NavController,
+    tid: String,
+    fid: String,
+    replyPid: String,
+    vm: ComposeVm = viewModel {
+        ComposeVm(AppContainer.composeRepository, AppContainer.forumRepository)
+    },
+) {
     val isReply = tid.isNotEmpty()
     LaunchedEffect(Unit) { vm.start(fid) }
     val ctx = LocalContext.current
@@ -230,7 +244,7 @@ fun ComposeScreen(nav: NavController, tid: String, fid: String, replyPid: String
 }
 
 @Composable
-private fun SmileyPanel(groups: List<List<Smiley>>, onPick: (String) -> Unit) {
+private fun SmileyPanel(groups: List<List<SmileyView>>, onPick: (String) -> Unit) {
     var g by remember { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (groups.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,7 +252,7 @@ private fun SmileyPanel(groups: List<List<Smiley>>, onPick: (String) -> Unit) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (s in groups.getOrNull(g).orEmpty()) AsyncImage(
-                model = Api.BASE + "static/image/smiley/" + s.image,
+                model = s.imageUrl,
                 contentDescription = s.code,
                 modifier = Modifier.size(32.dp).clickable { onPick(smileyCode(s.code)) },
             )

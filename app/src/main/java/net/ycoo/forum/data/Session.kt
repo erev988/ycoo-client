@@ -16,21 +16,32 @@ data class SessionState(
     val loggedIn get() = uid != "0" && uid.isNotEmpty()
 }
 
-/** 登录状态。任何一次移动接口返回都会刷新它（API.md §1.2：公共字段）。 */
+/**
+ * 登录状态快照。任何一次接口响应携带的公共字段都会刷新它
+ * （由 AppContainer 注入给 DiscuzClient 的 onCommon 回调驱动）。
+ */
 object Session {
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = _state.asStateFlow()
     val current get() = _state.value
 
-    fun update(c: Common) {
+    fun update(
+        uid: String,
+        username: String,
+        avatar: String,
+        groupId: String,
+        formHash: String,
+        newPm: Int,
+        newPrompt: Int,
+    ) {
         _state.value = SessionState(
-            uid = c.member_uid.ifEmpty { "0" },
-            username = c.member_username,
-            avatar = c.member_avatar,
-            groupid = c.groupid,
-            formhash = c.formhash.ifEmpty { _state.value.formhash },
-            newPm = c.notice?.newpm?.toIntSafe() ?: 0,
-            newPrompt = c.notice?.newprompt?.toIntSafe() ?: 0,
+            uid = uid.ifEmpty { "0" },
+            username = username,
+            avatar = avatar,
+            groupid = groupId,
+            formhash = formHash.ifEmpty { _state.value.formhash },
+            newPm = newPm,
+            newPrompt = newPrompt,
         )
     }
 

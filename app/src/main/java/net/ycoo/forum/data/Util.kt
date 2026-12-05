@@ -101,3 +101,8 @@ fun parseCount(text: String): Long {
     }
     return v.toLong()
 }
+
+/** 宽松数字转换：非数字（空串/中文/异常值）一律给默认值。 */
+fun String.toIntSafe(def: Int = 0): Int = toIntOrNull() ?: def
+
+fun String.toLongSafe(def: Long = 0): Long = toLongOrNull() ?: def

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import net.ycoo.forum.data.Session
+import net.ycoo.forum.di.AppContainer
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.components.PillTabs
 import net.ycoo.forum.ui.theme.LocalYcooExtra
@@ -72,7 +73,9 @@ fun MessagesScreen(nav: NavController) {
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
             val kind = kinds[tab]
-            val vm: MyListVm = viewModel(key = "msg_$kind")
+            val vm: MyListVm = viewModel(key = "msg_$kind") {
+                MyListVm(AppContainer.myContentRepository, AppContainer.interactionRepository)
+            }
             LaunchedEffect(kind) { vm.start(kind) }
             MyListBody(nav, vm, Modifier.fillMaxSize())
         }

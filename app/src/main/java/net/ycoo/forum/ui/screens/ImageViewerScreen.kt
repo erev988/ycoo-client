@@ -1,5 +1,9 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package net.ycoo.forum.ui.screens
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import net.ycoo.forum.di.AppContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -12,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -32,10 +37,10 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.SubcomposeAsyncImage
 import kotlinx.coroutines.launch
 import net.ycoo.forum.data.Api
-import net.ycoo.forum.data.DownloadStore
 import net.ycoo.forum.data.Files
 import net.ycoo.forum.ui.BackBar
 import net.ycoo.forum.ui.friendly
+import net.ycoo.forum.ui.rememberStorageWriteRequester
 import androidx.navigation.NavController
 import android.net.Uri
 
@@ -50,8 +55,11 @@ fun ImageViewerScreen(nav: NavController, url: String) {
     val scope = rememberCoroutineScope()
     var downloading by remember { mutableStateOf(false) }
 
-    fun download() {
-        if (downloading) return
+    val ensureWrite = rememberStorageWriteRequester()
+
+    fun download() = ensureWrite { granted ->
+        if (!granted) { scope.launch { snack.showSnackbar("需要存储权限才能保存到下载目录") }; return@ensureWrite }
+        if (downloading) return@ensureWrite
         downloading = true
         scope.launch {
             val msg = runCatching {
@@ -64,7 +72,7 @@ fun ImageViewerScreen(nav: NavController, url: String) {
                 }
                 val item = Files.saveBytes(ctx, name, bytes, mime)
                 if (item != null) {
-                    DownloadStore.add(item.name, item.uri, item.size, item.kind)
+                    AppContainer.downloadRepository.add(item)
                     "已保存到 下载/源论坛/${item.name}"
                 } else "保存失败"
             }.getOrElse { it.friendly() }
@@ -76,10 +84,22 @@ fun ImageViewerScreen(nav: NavController, url: String) {
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
-            BackBar(nav, "图片") {
+            // 全屏黑底看图：顶栏也必须黑底白字，否则白图标压在浅色顶栏上几乎看不见
+            BackBar(
+                nav, "图片",
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Black,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White,
+                ),
+            ) {
                 IconButton(onClick = { download() }, enabled = !downloading) {
-                    if (downloading) CircularProgressIndicator(Modifier.padding(10.dp), strokeWidth = 2.dp, color = Color.White)
-                    else Icon(Icons.Default.Download, "下载", tint = Color.White)
+                    if (downloading) {
+                        CircularProgressIndicator(Modifier.padding(10.dp), strokeWidth = 2.dp, color = Color.White)
+                    } else {
+                        Icon(Icons.Default.Download, "下载")
+                    }
                 }
             }
         },

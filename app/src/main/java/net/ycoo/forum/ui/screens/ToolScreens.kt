@@ -2,6 +2,7 @@
 
 package net.ycoo.forum.ui.screens
 
+import net.ycoo.forum.di.AppContainer
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -50,10 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import net.ycoo.forum.data.DownloadStore
 import net.ycoo.forum.data.Files
-import net.ycoo.forum.data.History
-import net.ycoo.forum.data.Blocklist
 import net.ycoo.forum.ui.BackBar
 import net.ycoo.forum.ui.EmptyBox
 import net.ycoo.forum.ui.Routes
@@ -80,12 +78,13 @@ fun ToolScreen(nav: NavController, kind: String) {
 @Composable
 fun HistoryScreen(nav: NavController) {
     val extra = LocalYcooExtra.current
-    var items by remember { mutableStateOf(History.list()) }
+    val history = AppContainer.historyStore
+    var items by remember { mutableStateOf(history.list()) }
     Scaffold(
         containerColor = extra.background,
         topBar = {
             BackBar(nav, "浏览历史") {
-                if (items.isNotEmpty()) TextButton(onClick = { History.clear(); items = History.list() }) { Text("清空") }
+                if (items.isNotEmpty()) TextButton(onClick = { history.clear(); items = history.list() }) { Text("清空") }
             }
         },
     ) { pad ->
@@ -110,7 +109,7 @@ fun HistoryScreen(nav: NavController) {
                                     Spacer(Modifier.height(3.dp))
                                     Text(fmtTime(it.time), style = MaterialTheme.typography.labelSmall, color = extra.faint)
                                 }
-                                IconButton(onClick = { History.remove(it.tid); items = History.list() }) {
+                                IconButton(onClick = { history.remove(it.tid); items = history.list() }) {
                                     Icon(Icons.Default.DeleteOutline, "删除", tint = extra.faint)
                                 }
                             }
@@ -127,12 +126,13 @@ fun HistoryScreen(nav: NavController) {
 fun DownloadsScreen(nav: NavController) {
     val ctx = LocalContext.current
     val extra = LocalYcooExtra.current
-    var items by remember { mutableStateOf(DownloadStore.list()) }
+    val downloads = AppContainer.downloadRepository
+    var items by remember { mutableStateOf(downloads.list()) }
     Scaffold(
         containerColor = extra.background,
         topBar = {
             BackBar(nav, "下载文件") {
-                if (items.isNotEmpty()) TextButton(onClick = { DownloadStore.clear(); items = DownloadStore.list() }) { Text("清空") }
+                if (items.isNotEmpty()) TextButton(onClick = { downloads.clear(); items = downloads.list() }) { Text("清空") }
             }
         },
     ) { pad ->
@@ -168,7 +168,7 @@ fun DownloadsScreen(nav: NavController) {
                                         style = MaterialTheme.typography.labelSmall, color = extra.faint,
                                     )
                                 }
-                                IconButton(onClick = { DownloadStore.remove(it.uri); items = DownloadStore.list() }) {
+                                IconButton(onClick = { downloads.remove(it.uri); items = downloads.list() }) {
                                     Icon(Icons.Default.DeleteOutline, "移除记录", tint = extra.faint)
                                 }
                             }
@@ -190,10 +190,11 @@ private fun fmtSize(n: Long): String = when {
 @Composable
 fun BlocklistScreen(nav: NavController) {
     val extra = LocalYcooExtra.current
-    var kws by remember { mutableStateOf(Blocklist.keywords()) }
+    val blocklist = AppContainer.blocklistRepository
+    var kws by remember { mutableStateOf(blocklist.keywords()) }
     var text by remember { mutableStateOf("") }
     fun add() {
-        if (text.isNotBlank()) { Blocklist.add(text); text = ""; kws = Blocklist.keywords() }
+        if (text.isNotBlank()) { blocklist.add(text); text = ""; kws = blocklist.keywords() }
     }
     Scaffold(containerColor = extra.background, topBar = { BackBar(nav, "关键词屏蔽") }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().background(extra.background)) {
@@ -231,7 +232,7 @@ fun BlocklistScreen(nav: NavController) {
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(kw, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { Blocklist.remove(kw); kws = Blocklist.keywords() }) {
+                                IconButton(onClick = { blocklist.remove(kw); kws = blocklist.keywords() }) {
                                     Icon(Icons.Default.DeleteOutline, "删除", tint = MaterialTheme.colorScheme.error)
                                 }
                             }

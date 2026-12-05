@@ -44,8 +44,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.PmItem
-import net.ycoo.forum.data.Repo
 import net.ycoo.forum.data.Session
 import net.ycoo.forum.data.stripHtml
 import net.ycoo.forum.ui.BackBar
@@ -53,34 +51,48 @@ import net.ycoo.forum.ui.EmptyBox
 import net.ycoo.forum.ui.ErrorBox
 import net.ycoo.forum.ui.Load
 import net.ycoo.forum.ui.LoadingBox
+import net.ycoo.forum.core.model.MessageView
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.identity.AccountRepository
+import net.ycoo.forum.domain.library.MyContentRepository
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.relTime
 
-class PmVm : ViewModel() {
-    var state by mutableStateOf<Load<List<PmItem>>>(Load.Loading); private set
+class PmVm(
+    private val content: MyContentRepository,
+    private val account: AccountRepository,
+) : ViewModel() {
+    var state by mutableStateOf<Load<List<MessageView>>>(Load.Loading); private set
     var sending by mutableStateOf(false); private set
     var toast by mutableStateOf<String?>(null)
     var canSend by mutableStateOf(true); private set
 
     fun load(uid: String) {
         viewModelScope.launch {
-            state = runCatching { Repo.pmView(uid) }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) })
+            state = runCatching { content.messageThread(uid) }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) })
             // 发私信权限看 group.allowsendpm（API.md §2.12）
-            runCatching { canSend = Repo.myPerm()?.allowsendpm != "0" }
+            runCatching { canSend = account.perm().canSendPm }
         }
     }
     fun send(uid: String, text: String, onOk: () -> Unit) {
         if (text.isBlank() || sending) return
         sending = true
         viewModelScope.launch {
-            runCatching { Repo.sendPm(uid, text.trim()) }.onSuccess { onOk(); load(uid) }.onFailure { toast = it.friendly() }
+            runCatching { content.sendMessage(uid, text.trim()) }.onSuccess { onOk(); load(uid) }.onFailure { toast = it.friendly() }
             sending = false
         }
     }
 }
 
 @Composable
-fun PmScreen(nav: NavController, uid: String, name: String, vm: PmVm = viewModel(key = "pm$uid")) {
+fun PmScreen(
+    nav: NavController,
+    uid: String,
+    name: String,
+    vm: PmVm = viewModel(key = "pm$uid") {
+        PmVm(AppContainer.myContentRepository, AppContainer.accountRepository)
+    },
+) {
     LaunchedEffect(uid) { vm.load(uid) }
     val session by Session.state.collectAsState()
     val snack = remember { SnackbarHostState() }
@@ -117,7 +129,7 @@ fun PmScreen(nav: NavController, uid: String, name: String, vm: PmVm = viewModel
                     Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     itemsIndexed(s.data, key = { i, m -> m.pmid.ifEmpty { "i$i" } }) { _, m ->
-                        val mine = m.msgfromid == session.uid
+                        val mine = m.fromUid.value == session.uid
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                             Surface(
                                 color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
@@ -125,7 +137,7 @@ fun PmScreen(nav: NavController, uid: String, name: String, vm: PmVm = viewModel
                             ) {
                                 Column(Modifier.padding(10.dp)) {
                                     Text(stripHtml(m.message))
-                                    Text(relTime(m.dateline.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(relTime(m.dateText.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }

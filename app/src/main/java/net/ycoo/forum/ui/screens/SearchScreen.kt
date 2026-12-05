@@ -51,8 +51,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.Repo
-import net.ycoo.forum.data.SearchHit
+import net.ycoo.forum.core.model.SearchHitView
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.discovery.DiscoveryRepository
 import net.ycoo.forum.ui.EmptyBox
 import net.ycoo.forum.ui.ErrorBox
 import net.ycoo.forum.ui.ListFooter
@@ -63,10 +64,10 @@ import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.friendly
 
 /** xunsearch 搜索：结果分页（去重按 tid+pid） */
-class SearchVm : ViewModel() {
+class SearchVm(private val repo: DiscoveryRepository) : ViewModel() {
     var total by mutableStateOf(""); private set
     var query by mutableStateOf(""); private set
-    val hits = androidx.compose.runtime.mutableStateListOf<SearchHit>()
+    val hits = androidx.compose.runtime.mutableStateListOf<SearchHitView>()
     var loading by mutableStateOf(false); private set
     var end by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
@@ -80,9 +81,9 @@ class SearchVm : ViewModel() {
         job?.cancel()
         query = q; hits.clear(); seen.clear(); page = 0; end = false; error = null; searched = true; loading = true
         job = viewModelScope.launch {
-            runCatching { Repo.search(q, 1) }.onSuccess { r ->
+            runCatching { repo.search(q, 1) }.onSuccess { r ->
                 total = r.total
-                r.hits.forEach { if (seen.add(it.tid + "_" + it.pid)) hits += it }
+                r.hits.forEach { if (seen.add(it.tid.value + "_" + it.pid.value)) hits += it }
                 page = 1; end = r.hits.isEmpty()
             }.onFailure { error = it.friendly() }
             loading = false
@@ -93,9 +94,9 @@ class SearchVm : ViewModel() {
         if (loading || end || page == 0) return
         loading = true
         job = viewModelScope.launch {
-            runCatching { Repo.search(query, page + 1) }.onSuccess { r ->
+            runCatching { repo.search(query, page + 1) }.onSuccess { r ->
                 var added = 0
-                r.hits.forEach { if (seen.add(it.tid + "_" + it.pid)) { hits += it; added++ } }
+                r.hits.forEach { if (seen.add(it.tid.value + "_" + it.pid.value)) { hits += it; added++ } }
                 page++
                 if (added == 0 || r.hits.isEmpty()) end = true
             }.onFailure { error = it.friendly() }
@@ -105,7 +106,7 @@ class SearchVm : ViewModel() {
 }
 
 @Composable
-fun SearchScreen(nav: NavController, vm: SearchVm = androidx.lifecycle.viewmodel.compose.viewModel()) {
+fun SearchScreen(nav: NavController, vm: SearchVm = androidx.lifecycle.viewmodel.compose.viewModel { SearchVm(AppContainer.discoveryRepository) }) {
     var text by rememberSaveable { mutableStateOf("") }
     val kb = LocalSoftwareKeyboardController.current
     var auto by rememberSaveable { mutableStateOf(false) }
@@ -138,10 +139,10 @@ fun SearchScreen(nav: NavController, vm: SearchVm = androidx.lifecycle.viewmodel
                 !vm.searched -> item { Placeholder("输入关键词搜索帖子", Modifier.fillMaxWidth().height(240.dp)) }
                 vm.hits.isEmpty() -> item { EmptyBox("没有找到相关帖子") }
                 else -> {
-                    items(vm.hits, key = { it.tid + "_" + it.pid }) { h ->
+                    items(vm.hits, key = { it.tid.value + "_" + it.pid.value }) { h ->
                         AppCard(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
-                            onClick = { nav.navigate(Routes.thread(h.tid)) },
+                            onClick = { nav.navigate(Routes.thread(h.tid.value)) },
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (h.forum.isNotBlank()) {

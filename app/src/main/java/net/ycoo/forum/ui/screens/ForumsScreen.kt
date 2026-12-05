@@ -2,7 +2,6 @@
 
 package net.ycoo.forum.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import net.ycoo.forum.ui.components.AppCard
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,33 +46,39 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.Forum
-import net.ycoo.forum.data.ForumIndex
-import net.ycoo.forum.data.Repo
-import net.ycoo.forum.data.toIntSafe
+import net.ycoo.forum.core.model.ForumIndexView
+import net.ycoo.forum.core.model.ForumSummary
+import net.ycoo.forum.core.result.AppResult
+import net.ycoo.forum.core.result.appRun
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.content.ForumRepository
 import net.ycoo.forum.ui.ErrorBox
 import net.ycoo.forum.ui.Load
 import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.countText
-import net.ycoo.forum.ui.friendly
 
-class ForumsVm : ViewModel() {
-    var state by mutableStateOf<Load<ForumIndex>>(Load.Loading); private set
+class ForumsVm(private val repo: ForumRepository) : ViewModel() {
+    var state by mutableStateOf<Load<ForumIndexView>>(Load.Loading); private set
     var refreshing by mutableStateOf(false); private set
     init { load() }
     fun load(pull: Boolean = false) {
         if (pull) refreshing = true else state = Load.Loading
         viewModelScope.launch {
-            val r = runCatching { Repo.forumIndex() }
-            r.onSuccess { state = Load.Ok(it) }.onFailure { if (!pull || state !is Load.Ok) state = Load.Err(it.friendly()) }
+            when (val r = appRun { repo.index() }) {
+                is AppResult.Ok -> state = Load.Ok(r.value)
+                is AppResult.Err -> if (!pull || state !is Load.Ok) state = Load.Err(r.error.userMessage)
+            }
             refreshing = false
         }
     }
 }
 
 @Composable
-fun ForumsScreen(nav: NavController, vm: ForumsVm = viewModel()) {
+fun ForumsScreen(
+    nav: NavController,
+    vm: ForumsVm = viewModel { ForumsVm(AppContainer.forumRepository) },
+) {
     val extra = LocalYcooExtra.current
     Scaffold(
         containerColor = extra.background,
@@ -95,15 +99,14 @@ fun ForumsScreen(nav: NavController, vm: ForumsVm = viewModel()) {
                         contentPadding = PaddingValues(bottom = 16.dp),
                     ) {
                         for (cat in s.data.categories) {
-                            item(key = "c" + cat.fid) {
+                            item(key = "c" + cat.fid.value) {
                                 SectionHeader(
                                     cat.name,
                                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 4.dp),
                                 )
                             }
-                            val forums = cat.forums.mapNotNull { s.data.forums[it] }
-                            items(forums, key = { "f" + it.fid }) { f ->
-                                ForumRow(f) { nav.navigate(Routes.forum(f.fid, f.name)) }
+                            items(cat.forums, key = { "f" + it.fid.value }) { f ->
+                                ForumRow(f) { nav.navigate(Routes.forum(f.fid.value, f.name)) }
                             }
                         }
                     }
@@ -114,14 +117,14 @@ fun ForumsScreen(nav: NavController, vm: ForumsVm = viewModel()) {
 }
 
 @Composable
-fun ForumRow(f: Forum, onClick: () -> Unit) {
+fun ForumRow(f: ForumSummary, onClick: () -> Unit) {
     AppCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (f.icon.isNotEmpty()) AsyncImage(f.icon, null, Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
+            if (f.iconUrl != null) AsyncImage(f.iconUrl, null, Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
             else Surface(Modifier.size(42.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Box(contentAlignment = Alignment.Center) { Text(f.name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) }
             }
@@ -129,13 +132,12 @@ fun ForumRow(f: Forum, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(f.name, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "主题 ${countText(f.threads)} · 帖数 ${countText(f.posts)}",
+                    "主题 ${countText(f.threads.toString())} · 帖数 ${countText(f.posts.toString())}",
                     style = MaterialTheme.typography.labelSmall,
                     color = LocalYcooExtra.current.faint,
                 )
             }
-            val today = f.todayposts.toIntSafe()
-            if (today > 0) TagChip("今日 $today")
+            if (f.todayPosts > 0) TagChip("今日 ${f.todayPosts}")
         }
     }
 }

@@ -37,6 +37,7 @@ import androidx.navigation.navArgument
 import net.ycoo.forum.ui.components.CapsuleNavItem
 import net.ycoo.forum.ui.components.CapsuleNavigationBar
 import net.ycoo.forum.ui.screens.ComposeScreen
+import net.ycoo.forum.ui.screens.FeedSourceScreen
 import net.ycoo.forum.ui.screens.ForumScreen
 import net.ycoo.forum.ui.screens.ForumsScreen
 import net.ycoo.forum.ui.screens.HomeScreen
@@ -167,6 +168,7 @@ fun AppRoot() {
                     composable("sign") { SignScreen(nav) }
                     composable("rank") { RankScreen(nav) }
                     composable("theme") { ThemeScreen(nav) }
+                    composable("feed") { FeedSourceScreen(nav) }
                     composable("more?kind={kind}", listOf(qarg("kind"))) { MoreScreen(nav, it.arguments?.getString("kind").orEmpty()) }
                     composable("tool?kind={kind}", listOf(qarg("kind"))) { ToolScreen(nav, it.arguments?.getString("kind").orEmpty()) }
                 }

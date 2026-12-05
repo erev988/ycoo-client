@@ -41,10 +41,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.RankUser
-import net.ycoo.forum.data.Repo
-import net.ycoo.forum.data.SignInfo
-import net.ycoo.forum.data.SignRank
+import net.ycoo.forum.core.model.RankUserView
+import net.ycoo.forum.core.model.SignInfoView
+import net.ycoo.forum.core.model.SignRankView
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.wellbeing.SignRepository
 import net.ycoo.forum.ui.Avatar
 import net.ycoo.forum.ui.BackBar
 import net.ycoo.forum.ui.EmptyBox
@@ -54,33 +55,33 @@ import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.friendly
 
-class SignVm : ViewModel() {
-    var info by mutableStateOf<SignInfo?>(null); private set
+class SignVm(private val sign: SignRepository) : ViewModel() {
+    var info by mutableStateOf<SignInfoView?>(null); private set
     var op by mutableStateOf("today"); private set
-    var rank by mutableStateOf<Load<List<SignRank>>>(Load.Loading); private set
+    var rank by mutableStateOf<Load<List<SignRankView>>>(Load.Loading); private set
     var signing by mutableStateOf(false); private set
     var toast by mutableStateOf<String?>(null)
 
     fun load() {
-        viewModelScope.launch { runCatching { info = Repo.signInfo() }.onFailure { toast = it.friendly() } }
+        viewModelScope.launch { runCatching { info = sign.info() }.onFailure { toast = it.friendly() } }
         loadRank(op)
     }
     fun loadRank(o: String) {
         op = o; rank = Load.Loading
-        viewModelScope.launch { rank = runCatching { Repo.signRank(o) }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
+        viewModelScope.launch { rank = runCatching { sign.rank(o) }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
     }
     fun doSign() {
         if (signing) return; signing = true
         viewModelScope.launch {
-            toast = runCatching { Repo.sign() }.getOrElse { it.friendly() }
-            runCatching { info = Repo.signInfo() }
+            toast = runCatching { sign.sign() }.getOrElse { it.friendly() }
+            runCatching { info = sign.info() }
             signing = false
         }
     }
 }
 
 @Composable
-fun SignScreen(nav: NavController, vm: SignVm = viewModel()) {
+fun SignScreen(nav: NavController, vm: SignVm = viewModel { SignVm(AppContainer.signRepository) }) {
     LaunchedEffect(Unit) { vm.load() }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
@@ -131,29 +132,29 @@ fun SignScreen(nav: NavController, vm: SignVm = viewModel()) {
     }
 }
 
-class RankVm : ViewModel() {
-    var state by mutableStateOf<Load<List<RankUser>>>(Load.Loading); private set
+class RankVm(private val sign: SignRepository) : ViewModel() {
+    var state by mutableStateOf<Load<List<RankUserView>>>(Load.Loading); private set
     init { load() }
     fun load() {
         state = Load.Loading
-        viewModelScope.launch { state = runCatching { Repo.rankUsers() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
+        viewModelScope.launch { state = runCatching { sign.creditRank() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
     }
 }
 
 @Composable
-fun RankScreen(nav: NavController, vm: RankVm = viewModel()) {
+fun RankScreen(nav: NavController, vm: RankVm = viewModel { RankVm(AppContainer.signRepository) }) {
     Scaffold(topBar = { BackBar(nav, "积分排行") }) { pad ->
         Box(Modifier.padding(pad)) {
             when (val s = vm.state) {
                 Load.Loading -> LoadingBox()
                 is Load.Err -> ErrorBox(s.message, onRetry = { vm.load() })
                 is Load.Ok -> if (s.data.isEmpty()) EmptyBox("暂无数据") else LazyColumn {
-                    itemsIndexed(s.data, key = { _, u -> u.uid }) { i, u ->
+                    itemsIndexed(s.data, key = { _, u -> u.uid.value }) { i, u ->
                         ListItem(
-                            leadingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text("${i + 1}", Modifier.width(28.dp), fontWeight = FontWeight.Bold); Avatar(u.uid, 36.dp) } },
+                            leadingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Text("${i + 1}", Modifier.width(28.dp), fontWeight = FontWeight.Bold); Avatar(u.uid.value, 36.dp) } },
                             headlineContent = { Text(u.name) },
                             trailingContent = { Text(u.value) },
-                            modifier = Modifier.clickable { nav.navigate(Routes.user(u.uid)) },
+                            modifier = Modifier.clickable { nav.navigate(Routes.user(u.uid.value)) },
                         )
                     }
                 }

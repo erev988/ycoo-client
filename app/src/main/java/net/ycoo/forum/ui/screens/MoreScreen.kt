@@ -2,7 +2,7 @@
 
 package net.ycoo.forum.ui.screens
 
-import net.ycoo.forum.data.Api
+import net.ycoo.forum.di.AppContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +44,7 @@ fun MoreScreen(nav: NavController, kind: String) {
                         Spacer(Modifier.height(6.dp))
                         Text("充值套餐与支付在站点内完成（支持微信 / 支付宝等）。点击下方按钮打开充值页。", style = MaterialTheme.typography.bodyMedium, color = extra.faint)
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = { nav.navigate(Routes.web(Api.BASE + "home.php?mod=spacecp&ac=plugin&op=credit&id=boan_buycredit:buycredit&mobile=2", "星币充值")) }) {
+                        Button(onClick = { nav.navigate(Routes.web(AppContainer.siteLinks.rechargeWeb(), "星币充值")) }) {
                             Text("去充值")
                         }
                     }

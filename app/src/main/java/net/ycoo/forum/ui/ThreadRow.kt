@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,9 +27,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import net.ycoo.forum.data.Api
-import net.ycoo.forum.data.ThreadItem
-import net.ycoo.forum.data.toIntSafe
+import net.ycoo.forum.core.model.Fid
+import net.ycoo.forum.core.model.ThreadSummary
+import net.ycoo.forum.core.model.Tid
+import net.ycoo.forum.core.model.Uid
 import net.ycoo.forum.ui.components.AppCard
 import net.ycoo.forum.ui.components.TagChip
 import net.ycoo.forum.ui.theme.LocalYcooExtra
@@ -39,12 +38,15 @@ import net.ycoo.forum.ui.theme.LocalYcooExtra
 /**
  * 帖子卡片（列表用）：作者行 → 标题 → 摘要 → 三图 → 状态标签 → 元数据。
  * 置顶 / 精华用高亮底卡片，突出处理。
+ *
+ * 只消费领域模型 [ThreadSummary]：图片已是绝对 URL、数字已是 Int，
+ * UI 不再拼 Api.BASE、不再 toIntSafe。
  */
 @Composable
-fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
+fun ThreadCard(t: ThreadSummary, forumName: String? = null, onClick: () -> Unit) {
     val extra = LocalYcooExtra.current
     val highlight = t.isTop || t.isDigest
-    val hasImg = t.attachmentImagePreviewList.isNotEmpty()
+    val hasImg = t.imageUrls.isNotEmpty()
     AppCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), highlight = highlight, onClick = onClick) {
         // 作者行
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -56,7 +58,7 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
                     Icon(Icons.Rounded.PushPin, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             } else {
-                Avatar(t.authorid, 24.dp, t.author)
+                Avatar(t.authorId.value, 24.dp, t.author)
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -70,20 +72,20 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
                 Text(forumName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
             }
-            Text(relTime(t.postTime, t.dateline), style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
+            Text(relTime(t.postTime, t.postTimeText), style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
         }
 
         Spacer(Modifier.height(7.dp))
 
         Text(
-            decodeHtmlEntities(t.subject),
+            decodeHtmlEntities(t.title),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
 
-        val summary = decodeHtmlEntities(t.message).trim()
+        val summary = decodeHtmlEntities(t.summary).trim()
         if (summary.isNotEmpty()) {
             Spacer(Modifier.height(5.dp))
             Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -91,20 +93,20 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
 
         if (hasImg) {
             Spacer(Modifier.height(9.dp))
-            ThreadImageRow(t.attachmentImagePreviewList.take(3).map { Api.BASE + "data/attachment/forum/" + it.attachment })
+            ThreadImageRow(t.imageUrls.take(3))
         }
 
         // 状态标签
         val tags = buildList {
             if (t.isTop) add("置顶")
             if (t.isDigest) add("精华")
-            if (t.special == "3") add(if (t.price.toIntSafe() > 0) "悬赏 ${t.price}" else "悬赏")
-            if (t.special == "1") add("投票")
-            if (t.special == "4") add("活动")
-            if (t.special == "2") add("商品")
-            if (t.price.toIntSafe() > 0 && t.special != "3") add("付费 ${t.price}")
-            if (t.readperm.toIntSafe() > 0) add("权限 ${t.readperm}")
-            if (hasImg && t.attachmentImagePreviewList.size > 1) add("图×${t.attachmentImagePreviewList.size}")
+            if (t.special == 3) add(if (t.price > 0) "悬赏 ${t.price}" else "悬赏")
+            if (t.special == 1) add("投票")
+            if (t.special == 4) add("活动")
+            if (t.special == 2) add("商品")
+            if (t.price > 0 && t.special != 3) add("付费 ${t.price}")
+            if (t.readPerm > 0) add("权限 ${t.readPerm}")
+            if (hasImg && t.imageUrls.size > 1) add("图×${t.imageUrls.size}")
         }
         if (tags.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
@@ -116,8 +118,8 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
         Spacer(Modifier.height(9.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             val meta = buildList {
-                if (t.replies.toIntSafe() > 0) add("${countText(t.replies)} 回复")
-                if (t.views.toIntSafe() > 0) add("${countText(t.views)} 浏览")
+                if (t.replies > 0) add("${countText(t.replies.toString())} 回复")
+                if (t.views > 0) add("${countText(t.views.toString())} 浏览")
             }
             Text(meta.joinToString(" · ").ifEmpty { "暂无回复" }, style = MaterialTheme.typography.labelSmall, color = extra.faint)
             Spacer(Modifier.weight(1f))
@@ -128,10 +130,8 @@ fun ThreadCard(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) {
     }
 }
 
-// 兼容旧调用名
 @Composable
-fun ThreadRow(t: ThreadItem, forumName: String? = null, onClick: () -> Unit) = ThreadCard(t, forumName, onClick)
-
+fun ThreadRow(t: ThreadSummary, forumName: String? = null, onClick: () -> Unit) = ThreadCard(t, forumName, onClick)
 
 /**
  * 帖子卡片图片行：

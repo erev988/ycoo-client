@@ -64,13 +64,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.FavItem
-import net.ycoo.forum.data.NoteItem
-import net.ycoo.forum.data.PmItem
-import net.ycoo.forum.data.PublicPm
-import net.ycoo.forum.data.Repo
 import net.ycoo.forum.data.Session
-import net.ycoo.forum.data.ThreadItem
 import net.ycoo.forum.data.stripHtml
 import net.ycoo.forum.ui.Avatar
 import net.ycoo.forum.ui.BackBar
@@ -82,6 +76,14 @@ import net.ycoo.forum.ui.Load
 import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.OnNearEnd
 import net.ycoo.forum.ui.Routes
+import net.ycoo.forum.core.model.FavoriteView
+import net.ycoo.forum.core.model.MessageView
+import net.ycoo.forum.core.model.NoteView
+import net.ycoo.forum.core.model.PublicMessageView
+import net.ycoo.forum.core.model.ThreadSummary
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.interaction.InteractionRepository
+import net.ycoo.forum.domain.library.MyContentRepository
 import net.ycoo.forum.ui.ThreadRow
 import net.ycoo.forum.ui.decodeHtmlEntities
 import net.ycoo.forum.ui.friendly
@@ -90,33 +92,36 @@ import net.ycoo.forum.ui.relTime
 
 sealed interface MyRow {
     val key: String
-    data class Thread(val t: ThreadItem) : MyRow { override val key get() = "t" + t.tid }
-    data class Fav(val f: FavItem) : MyRow { override val key get() = "f" + f.favid }
-    data class Note(val n: NoteItem) : MyRow { override val key get() = "n" + n.id }
-    data class Pm(val p: PmItem) : MyRow { override val key get() = "p" + p.plid + "_" + p.pmid + "_" + p.touid }
-    data class Pub(val p: PublicPm) : MyRow { override val key get() = "u" + p.id }
+    data class Thread(val t: ThreadSummary) : MyRow { override val key get() = "t" + t.tid.value }
+    data class Fav(val f: FavoriteView) : MyRow { override val key get() = "f" + f.favId }
+    data class Note(val n: NoteView) : MyRow { override val key get() = "n" + n.id }
+    data class Pm(val p: MessageView) : MyRow { override val key get() = "p" + p.plid + "_" + p.pmid + "_" + p.toUid.value }
+    data class Pub(val p: PublicMessageView) : MyRow { override val key get() = "u" + p.id }
 }
 
-class MyListVm : ViewModel() {
+class MyListVm(
+    private val content: MyContentRepository,
+    private val interaction: InteractionRepository,
+) : ViewModel() {
     var kind = ""; private set
     var toast by mutableStateOf<String?>(null)
     val list = paged<MyRow>({ it.key }) { page ->
         val rows: List<MyRow> = when (kind) {
-            "threads" -> Repo.myThreads(page, false).map { MyRow.Thread(it) }
-            "replies" -> Repo.myThreads(page, true).map { MyRow.Thread(it) }
-            "favthreads" -> Repo.myFavThreads(page).map { MyRow.Fav(it) }
-            "favforums" -> if (page == 1) Repo.myFavForums().map { MyRow.Fav(it) } else emptyList()
-            "notes" -> Repo.notes(page).map { MyRow.Note(it) }
-            "pms" -> Repo.pms(page).map { MyRow.Pm(it) }
-            "public" -> if (page == 1) Repo.publicPms().map { MyRow.Pub(it) } else emptyList()
+            "threads" -> content.myThreads(page, false).map { MyRow.Thread(it) }
+            "replies" -> content.myThreads(page, true).map { MyRow.Thread(it) }
+            "favthreads" -> content.myFavoriteThreads(page).map { MyRow.Fav(it) }
+            "favforums" -> if (page == 1) content.myFavoriteForums().map { MyRow.Fav(it) } else emptyList()
+            "notes" -> content.notifications(page).map { MyRow.Note(it) }
+            "pms" -> content.messages(page).map { MyRow.Pm(it) }
+            "public" -> if (page == 1) content.publicMessages().map { MyRow.Pub(it) } else emptyList()
             else -> emptyList()
         }
         rows to rows.isNotEmpty()
     }
     fun start(k: String) { if (kind == k) return; kind = k; list.refresh() }
-    fun unfav(f: FavItem) = viewModelScope.launch {
-        runCatching { Repo.unFavorite(f.favid) }
-            .onSuccess { list.removeIf { it is MyRow.Fav && it.f.favid == f.favid }; toast = "已取消收藏" }
+    fun unfav(f: FavoriteView) = viewModelScope.launch {
+        runCatching { interaction.unfavorite(f.favId) }
+            .onSuccess { list.removeIf { it is MyRow.Fav && it.f.favId == f.favId }; toast = "已取消收藏" }
             .onFailure { toast = it.friendly() }
     }
 }
@@ -127,7 +132,13 @@ val myTitles = mapOf(
 )
 
 @Composable
-fun MyListScreen(nav: NavController, kind: String, vm: MyListVm = viewModel(key = "my$kind")) {
+fun MyListScreen(
+    nav: NavController,
+    kind: String,
+    vm: MyListVm = viewModel(key = "my$kind") {
+        MyListVm(AppContainer.myContentRepository, AppContainer.interactionRepository)
+    },
+) {
     LaunchedEffect(kind) { vm.start(kind) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
@@ -150,14 +161,14 @@ fun MyListBody(nav: NavController, vm: MyListVm, modifier: Modifier = Modifier) 
                     if (p.items.isEmpty()) item { EmptyBox("这里还没有内容") }
                     items(p.items, key = { it.key }) { row ->
                         when (row) {
-                            is MyRow.Thread -> ThreadRow(row.t) { nav.navigate(Routes.thread(row.t.tid)) }
+                            is MyRow.Thread -> ThreadRow(row.t) { nav.navigate(Routes.thread(row.t.tid.value)) }
                             is MyRow.Fav -> AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { FavRow(row.f, nav) { vm.unfav(row.f) } }
                             is MyRow.Note -> AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) { NoteRow(row.n, nav) }
                             is MyRow.Pm -> AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { PmRow(row.p, nav) }
                             is MyRow.Pub -> AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                                 Text(stripHtml(row.p.message), style = MaterialTheme.typography.bodyMedium)
                                 Spacer(Modifier.height(4.dp))
-                                Text("${row.p.author} · ${relTime(row.p.dateline.toLongOrNull() ?: 0)}", style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
+                                Text("${row.p.author} · ${relTime(row.p.dateText.toLongOrNull() ?: 0)}", style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
                             }
                         }
                     }
@@ -169,12 +180,12 @@ fun MyListBody(nav: NavController, vm: MyListVm, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun FavRow(f: FavItem, nav: NavController, onUnfav: () -> Unit) {
+private fun FavRow(f: FavoriteView, nav: NavController, onUnfav: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val extra = LocalYcooExtra.current
     Row(
         Modifier.fillMaxWidth()
-            .clickable { nav.navigate(if (f.idtype == "fid") Routes.forum(f.id) else Routes.thread(f.id)) }
+            .clickable { nav.navigate(if (f.targetType == "fid") Routes.forum(f.targetId) else Routes.thread(f.targetId)) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -182,7 +193,7 @@ private fun FavRow(f: FavItem, nav: NavController, onUnfav: () -> Unit) {
             Text(decodeHtmlEntities(f.title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             Text(
-                listOf(f.author, relTime(f.dateline.toLongOrNull() ?: 0)).filter { it.isNotEmpty() }.joinToString(" · "),
+                listOf(f.author, relTime(f.dateText.toLongOrNull() ?: 0)).filter { it.isNotEmpty() }.joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall, color = extra.faint,
             )
         }
@@ -198,11 +209,11 @@ private fun FavRow(f: FavItem, nav: NavController, onUnfav: () -> Unit) {
 }
 
 @Composable
-private fun NoteRow(n: NoteItem, nav: NavController) {
+private fun NoteRow(n: NoteView, nav: NavController) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (n.new == "1") { TagChip("新"); Spacer(Modifier.width(6.dp)) }
-            Text(relTime(n.dateline.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
+            if (n.isNew) { TagChip("新"); Spacer(Modifier.width(6.dp)) }
+            Text(relTime(n.dateText.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
         }
         Spacer(Modifier.height(4.dp))
         HtmlContent(n.note, onImageClick = { nav.navigate(Routes.image(it)) }, compactImages = true)
@@ -210,14 +221,14 @@ private fun NoteRow(n: NoteItem, nav: NavController) {
 }
 
 @Composable
-private fun PmRow(p: PmItem, nav: NavController) {
-    val other = p.touid.ifEmpty { p.msgfromid }
-    val name = p.tousername.ifEmpty { p.msgfrom }
+private fun PmRow(p: MessageView, nav: NavController) {
+    val other = p.toUid.value.ifEmpty { p.fromUid.value }
+    val name = p.toUsername.ifEmpty { p.fromUsername }
     ListItem(
         leadingContent = { Avatar(other, 40.dp, name) },
-        headlineContent = { Text(name + if (p.isnew == "1") "  · 新" else "") },
+        headlineContent = { Text(name + if (p.isNew) "  · 新" else "") },
         supportingContent = { Text(stripHtml(p.message), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        trailingContent = { Text(relTime(p.lastdateline.ifEmpty { p.dateline }.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall) },
+        trailingContent = { Text(relTime(p.lastDateText.ifEmpty { p.dateText }.toLongOrNull() ?: 0), style = MaterialTheme.typography.labelSmall) },
         modifier = Modifier.clickable { nav.navigate(Routes.pm(other, name)) },
     )
 }

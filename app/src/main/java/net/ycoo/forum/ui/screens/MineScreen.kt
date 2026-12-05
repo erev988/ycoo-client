@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
@@ -71,18 +72,19 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.GroupPerm
-import net.ycoo.forum.data.Repo
+import net.ycoo.forum.core.model.PermView
+import net.ycoo.forum.core.model.ProfileView
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.identity.AccountRepository
 import net.ycoo.forum.data.Session
-import net.ycoo.forum.data.Space
 import net.ycoo.forum.data.stripHtml
 import net.ycoo.forum.ui.Avatar
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.friendly
 
-class MineVm : ViewModel() {
-    var space by mutableStateOf<Space?>(null); private set
-    var perm by mutableStateOf<GroupPerm?>(null); private set
+class MineVm(private val account: AccountRepository) : ViewModel() {
+    var space by mutableStateOf<ProfileView?>(null); private set
+    var perm by mutableStateOf<PermView?>(null); private set
     var loading by mutableStateOf(false); private set
     var toast by mutableStateOf<String?>(null)
 
@@ -90,13 +92,13 @@ class MineVm : ViewModel() {
         if (!Session.current.loggedIn) { space = null; perm = null; return }
         loading = true
         viewModelScope.launch {
-            runCatching { space = Repo.profile(null); perm = Repo.myPerm() }.onFailure { toast = it.friendly() }
+            runCatching { space = account.profile(null); perm = account.perm() }.onFailure { toast = it.friendly() }
             loading = false
         }
     }
 
     fun logout() = viewModelScope.launch {
-        runCatching { Repo.logout() }
+        runCatching { account.logout() }
         space = null; perm = null
     }
 }
@@ -115,6 +117,7 @@ private val webEntries = listOf(
 
 /** 工具箱：本地功能（历史 / 下载 / 屏蔽） */
 private val toolEntries = listOf(
+    Triple(Icons.Default.Tune, "首页信息源", "feed"),
     Triple(Icons.Default.History, "浏览历史", "history"),
     Triple(Icons.Default.Download, "下载文件", "downloads"),
     Triple(Icons.Default.Block, "关键词屏蔽", "blocklist"),
@@ -122,7 +125,7 @@ private val toolEntries = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
+fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.accountRepository) }) {
     val session by Session.state.collectAsState()
     LaunchedEffect(session.uid) { vm.load() }
     val snack = remember { SnackbarHostState() }
@@ -164,11 +167,11 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(session.username, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        val group = stripHtml(vm.space?.group?.grouptitle ?: vm.perm?.grouptitle.orEmpty())
+                        val group = stripHtml(vm.space?.groupTitle.orEmpty())
                         if (group.isNotEmpty()) Text(group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                         vm.space?.let {
                             Text(
-                                "积分 ${it.credits} · 星币 ${it.extcredits4} · 经验 ${it.extcredits2}",
+                                "积分 ${it.credits} · 星币 ${it.coins} · 经验 ${it.exp}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = extra.faint,
                             )
@@ -195,7 +198,9 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
             SectionHeader("工具", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
             MenuGroup {
                 toolEntries.forEach { e ->
-                    MenuRow(e.first, e.second) { nav.navigate(Routes.tool(e.third)) }
+                    MenuRow(e.first, e.second) {
+                        if (e.third == "feed") nav.navigate("feed") else nav.navigate(Routes.tool(e.third))
+                    }
                 }
             }
 

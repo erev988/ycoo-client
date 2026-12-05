@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,13 +50,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.Forum
-import net.ycoo.forum.data.GuideThread
-import net.ycoo.forum.data.HotItem
+import net.ycoo.forum.core.model.GuideThreadView
+import net.ycoo.forum.core.model.RankItemView
 import net.ycoo.forum.data.Mirrors
-import net.ycoo.forum.data.Repo
-import net.ycoo.forum.data.ThreadItem
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.core.model.FeedSource
+import net.ycoo.forum.domain.discovery.DiscoveryRepository
+import net.ycoo.forum.domain.discovery.FeedPreference
 import net.ycoo.forum.ui.Avatar
 import net.ycoo.forum.ui.EmptyBox
 import net.ycoo.forum.ui.ErrorBox
@@ -72,30 +75,63 @@ import net.ycoo.forum.ui.countText
 import net.ycoo.forum.ui.decodeHtmlEntities
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.paged
+import net.ycoo.forum.ui.relTime
 import net.ycoo.forum.ui.theme.LocalYcooExtra
 
-class HomeVm : ViewModel() {
-    var hot by mutableStateOf<Load<List<HotItem>>>(Load.Loading); private set
-    var forums by mutableStateOf<Map<String, Forum>>(emptyMap()); private set
-    var tidForum by mutableStateOf<Map<String, String>>(emptyMap()); private set
+class HomeVm(
+    private val repo: DiscoveryRepository,
+    private val feedPref: FeedPreference,
+) : ViewModel() {
+    var hot by mutableStateOf<Load<List<RankItemView>>>(Load.Loading); private set
 
-    val latest = paged<GuideThread>({ it.tid }) { page ->
-        val list = Repo.guideThreads(page).filter { it.forum != "灌水区" }
-        list to list.isNotEmpty()
+    /** 已选的版块；为空表示全站新帖。 */
+    var sources by mutableStateOf(feedPref.selected.value); private set
+
+    val latest = paged<GuideThreadView>({ it.tid.value }) { pageNo ->
+        val sel = sources
+        val page = if (sel.isEmpty()) {
+            repo.guide(pageNo).let { p -> p.copy(items = p.items.filter { it.forum != "灌水区" }) }
+        } else {
+            repo.forumFeed(sel, pageNo)
+        }
+        // hasMore 由 data 层按过滤前条数给出，不在这里用 isNotEmpty 推断
+        page.items to page.hasMore
     }
 
-    init { loadHot(); latest.refresh() }
+    init {
+        loadHot()
+        latest.refresh()
+        // 信息源变更（在「首页信息源」保存后）自动重载，无需页面间传结果
+        viewModelScope.launch {
+            feedPref.selected.drop(1).collect { now ->
+                if (now.map { it.fid } == sources.map { it.fid }) return@collect
+                sources = now
+                latest.refresh()
+            }
+        }
+    }
 
     fun refreshAll() { loadHot(); latest.refresh() }
 
+    /** 副标题：当前信息源说明。 */
+    fun sourceLabel(): String = when {
+        sources.isEmpty() -> "全站新帖"
+        sources.size == 1 -> sources.first().name
+        sources.size <= 3 -> sources.joinToString(" · ") { it.name }
+        else -> "${sources.first().name} 等 ${sources.size} 个版块"
+    }
+
     fun loadHot() {
         hot = Load.Loading
-        viewModelScope.launch { hot = runCatching { Repo.rankSeven() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
+        viewModelScope.launch { hot = runCatching { repo.hotRanking() }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) }) }
     }
 }
 
 @Composable
-fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
+fun HomeScreen(
+    nav: NavController,
+    vm: HomeVm = viewModel { HomeVm(AppContainer.discoveryRepository, AppContainer.feedPreference) },
+) {
     val extra = LocalYcooExtra.current
     val p = vm.latest
     val state = rememberLazyListState()
@@ -126,7 +162,7 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
                 item(key = "rank_list") {
                     AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                         top.forEachIndexed { i, item ->
-                            RankRow(rank = i + 1, title = decodeHtmlEntities(item.title), extra = item.extra) { nav.navigate(Routes.thread(item.tid)) }
+                            RankRow(rank = i + 1, title = decodeHtmlEntities(item.title), extra = item.extra) { nav.navigate(Routes.thread(item.tid.value)) }
                             if (i < top.lastIndex) androidx.compose.material3.HorizontalDivider(color = extra.hairline)
                         }
                     }
@@ -135,7 +171,14 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
         }
 
         item(key = "latest_title") {
-            SectionHeader("最新", subtitle = "全站新帖", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 6.dp))
+            SectionHeader(
+                "最新",
+                subtitle = vm.sourceLabel(),
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 6.dp),
+                trailing = {
+                    TextButton(onClick = { nav.navigate("feed") }) { Text("来源") }
+                },
+            )
         }
 
         when {
@@ -143,8 +186,8 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
             p.firstError != null && p.items.isEmpty() -> item { ErrorBox(p.firstError!!, onRetry = { p.refresh() }, modifier = Modifier.fillMaxWidth().height(220.dp)) }
             else -> {
                 if (p.items.isEmpty()) item { EmptyBox("暂无帖子") }
-                items(p.items, key = { it.tid }) { g ->
-                    GuideCard(g) { nav.navigate(Routes.thread(g.tid)) }
+                items(p.items, key = { it.tid.value }) { g ->
+                    GuideCard(g) { nav.navigate(Routes.thread(g.tid.value)) }
                 }
                 item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
             }
@@ -158,19 +201,19 @@ fun HomeScreen(nav: NavController, vm: HomeVm = viewModel()) {
             onSwitched = { line ->
                 showLines = false
                 vm.refreshAll()
-                scope.launch { runCatching { net.ycoo.forum.data.Repo.refreshSession() } }
+                scope.launch { runCatching { AppContainer.accountRepository.refreshSession() } }
             },
         )
     }
 }
 
 @Composable
-private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
+private fun GuideCard(g: GuideThreadView, onClick: () -> Unit) {
     val extra = LocalYcooExtra.current
     AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), onClick = onClick) {
         // 作者行：头像 + 昵称 + 版块 + 时间（与板块卡片一致）
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(g.authorId, 24.dp, g.author)
+            Avatar(g.authorId.value, 24.dp, g.author)
             Spacer(Modifier.width(8.dp))
             Text(
                 g.author.ifBlank { "匿名" },
@@ -183,7 +226,7 @@ private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
                 Text(g.forum, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
             }
-            if (g.time.isNotBlank()) Text(g.time, style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
+            if (g.time.isNotBlank() || g.timeEpoch > 0) Text(relTime(g.timeEpoch, g.time), style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
         }
         Spacer(Modifier.height(7.dp))
         Text(decodeHtmlEntities(g.title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -191,9 +234,9 @@ private fun GuideCard(g: GuideThread, onClick: () -> Unit) {
             Spacer(Modifier.height(5.dp))
             Text(decodeHtmlEntities(g.summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (g.images.isNotEmpty()) {
+        if (g.imageUrls.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
-            ThreadImageRow(g.images)
+            ThreadImageRow(g.imageUrls)
         }
         // 元数据：回复 / 浏览
         val meta = buildList {
