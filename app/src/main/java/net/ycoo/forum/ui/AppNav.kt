@@ -83,6 +83,12 @@ object Routes {
     fun pm(uid: String, name: String = "") = "pm?uid=$uid&name=${Uri.encode(name)}"
 }
 
+private val TAB_ROUTES = Tab.entries.map { it.route }.toSet()
+
+/** 底部 tab 之间切换：不做左右滑动，只淡入淡出，避免「从右往左点」方向错位。 */
+private fun androidx.navigation.NavBackStackEntry?.isTab(): Boolean =
+    this?.destination?.route in TAB_ROUTES
+
 private fun qarg(name: String) = navArgument(name) { type = NavType.StringType; defaultValue = "" }
 
 @Composable
@@ -105,20 +111,36 @@ fun AppRoot() {
                         .padding(bottom = if (showBar) 84.dp else 0.dp),
                     // 页面转场：进场轻微右滑 + 淡入，退场淡出+微缩；返回反向
                     enterTransition = {
-                        slideInHorizontally(initialOffsetX = { it / 7 }, animationSpec = tween(260)) +
-                            fadeIn(animationSpec = tween(220))
+                        if (initialState.isTab() && targetState.isTab()) {
+                            fadeIn(animationSpec = tween(180))
+                        } else {
+                            slideInHorizontally(initialOffsetX = { it / 7 }, animationSpec = tween(230)) +
+                                fadeIn(animationSpec = tween(190))
+                        }
                     },
                     exitTransition = {
-                        fadeOut(animationSpec = tween(170)) +
-                            scaleOut(targetScale = 0.985f, animationSpec = tween(220))
+                        if (initialState.isTab() && targetState.isTab()) {
+                            fadeOut(animationSpec = tween(150))
+                        } else {
+                            fadeOut(animationSpec = tween(150)) +
+                                scaleOut(targetScale = 0.99f, animationSpec = tween(190))
+                        }
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = tween(220)) +
-                            scaleIn(initialScale = 0.985f, animationSpec = tween(220))
+                        if (initialState.isTab() && targetState.isTab()) {
+                            fadeIn(animationSpec = tween(180))
+                        } else {
+                            fadeIn(animationSpec = tween(190)) +
+                                scaleIn(initialScale = 0.99f, animationSpec = tween(190))
+                        }
                     },
                     popExitTransition = {
-                        slideOutHorizontally(targetOffsetX = { it / 7 }, animationSpec = tween(240)) +
-                            fadeOut(animationSpec = tween(200))
+                        if (initialState.isTab() && targetState.isTab()) {
+                            fadeOut(animationSpec = tween(150))
+                        } else {
+                            slideOutHorizontally(targetOffsetX = { it / 7 }, animationSpec = tween(210)) +
+                                fadeOut(animationSpec = tween(170))
+                        }
                     },
                 ) {
                     composable(Tab.Home.route) { HomeScreen(nav) }
