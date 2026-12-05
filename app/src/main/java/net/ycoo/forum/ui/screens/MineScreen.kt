@@ -39,6 +39,9 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -107,11 +110,14 @@ private val mineEntries = listOf(
 
 
 private val webEntries = listOf(
-    Triple(Icons.Default.MilitaryTech, "勋章中心", "medal"),
-    Triple(Icons.Default.TaskAlt, "任务中心", "task"),
-    Triple(Icons.Default.Inventory2, "道具中心", "magic"),
     Triple(Icons.Default.Payments, "星币充值", "credit"),
-    Triple(Icons.Default.Groups, "兴趣圈", "group"),
+)
+
+/** 工具箱：本地功能（历史 / 下载 / 屏蔽） */
+private val toolEntries = listOf(
+    Triple(Icons.Default.History, "浏览历史", "history"),
+    Triple(Icons.Default.Download, "下载文件", "downloads"),
+    Triple(Icons.Default.Block, "关键词屏蔽", "blocklist"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -184,6 +190,13 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel()) {
             MenuGroup {
                 MenuRow(Icons.Default.EditCalendar, "每日签到") { nav.navigate("sign") }
                 MenuRow(Icons.Default.Leaderboard, "积分排行") { nav.navigate("rank") }
+            }
+
+            SectionHeader("工具", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
+            MenuGroup {
+                toolEntries.forEach { e ->
+                    MenuRow(e.first, e.second) { nav.navigate(Routes.tool(e.third)) }
+                }
             }
 
             SectionHeader("更多", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))

@@ -55,6 +55,35 @@ object Files {
         }.getOrNull()
     }
 
+    /**
+     * 保存字节到系统「下载/源论坛」并返回可打开记录（名称 + content/file uri + 大小）。
+     * @param mime 指定 MIME（图片传 image 类型，附件传 null 则按扩展名推断）。
+     */
+    fun saveBytes(ctx: Context, name: String, bytes: ByteArray, mime: String? = null, subDir: String = "源论坛"): DownloadStore.Item? {
+        val fileName = safeName(name)
+        val m = mime ?: mimeOf(fileName)
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, m)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + subDir)
+                }
+                val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return@runCatching null
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                DownloadStore.Item(fileName, uri.toString(), bytes.size.toLong(), System.currentTimeMillis(),
+                    if (m.startsWith("image/")) "image" else "file")
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subDir).apply { mkdirs() }
+                val f = File(dir, fileName)
+                f.writeBytes(bytes)
+                DownloadStore.Item(fileName, f.absolutePath, bytes.size.toLong(), System.currentTimeMillis(),
+                    if (m.startsWith("image/")) "image" else "file")
+            }
+        }.getOrNull()
+    }
+
     fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
         "json" -> "application/json"
         "txt" -> "text/plain"

@@ -66,7 +66,7 @@ object Repo {
         val r = Api.mobile("forumdisplay", p)
         return ForumPage(
             forum = r.decode<Forum>("forum") ?: Forum(fid = fid),
-            threads = r.list<ThreadItem>("forum_threadlist"),
+            threads = r.list<ThreadItem>("forum_threadlist").filter { !Blocklist.blocked(it.subject) },
             subForums = r.list<Forum>("sublist"),
             types = r.decode<ThreadTypes>("threadtypes"),
             page = r.vars.str("page")?.toIntOrNull() ?: page,
@@ -113,10 +113,12 @@ object Repo {
             } ?: emptyList()
             post.imagelist = (o["imagelist"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
             post
-        }
+        }.filter { it.position.toIntSafe() <= 1 || !Blocklist.blocked(it.message) }
         val reward = (r.vars["special_reward"] as? JsonObject)?.str("rewardprice")
+        val th = r.decode<ThreadInfo>("thread")
+        if (th != null && page == 1) runCatching { History.record(tid, th.subject) }
         return ThreadPage(
-            thread = r.decode<ThreadInfo>("thread") ?: ThreadInfo(tid = tid),
+            thread = th ?: ThreadInfo(tid = tid),
             posts = posts,
             page = page,
             perPage = r.vars.str("ppp")?.toIntOrNull() ?: 20,
@@ -164,7 +166,8 @@ object Repo {
                 date = info?.selectFirst("span")?.text()?.removePrefix("发帖时间:")?.trim().orEmpty(),
             )
         }
-        return SearchPage(total, hits)
+        val filtered = hits.filter { !Blocklist.blocked(it.title) && !Blocklist.blocked(it.summary) }
+        return SearchPage(total, filtered)
     }
 
     /** 首页热门榜：comiis_app_portal pid=28（API.md §3.1） */
@@ -187,7 +190,7 @@ object Repo {
             if (title.isBlank()) continue
             out[tid] = HotItem(tid, title, extra)
         }
-        return out.values.toList()
+        return out.values.filter { !Blocklist.blocked(it.title) }
     }
 
     /** 首页「七日排行」：misc.php?mod=ranklist&type=thread&view=replies&orderby=week（实测 2026-12） */
@@ -317,7 +320,7 @@ object Repo {
     suspend fun myThreads(page: Int, replies: Boolean): List<ThreadItem> {
         val p = mutableMapOf("page" to page.toString())
         if (replies) p["type"] = "reply"
-        return Api.mobile("mythread", p).list<ThreadItem>("data")
+        return Api.mobile("mythread", p).list<ThreadItem>("data").filter { !Blocklist.blocked(it.subject) }
     }
 
     suspend fun myFavThreads(page: Int): List<FavItem> = Api.mobile("myfavthread", mapOf("page" to page.toString())).list<FavItem>("list")
@@ -453,94 +456,6 @@ object Repo {
         }
     }
 
-    /** 「我的-更多」按类型解析成原生行（标题+描述），供原生页面渲染 */
-    suspend fun moreRows(kind: String): List<PageRow> {
-        val path = when (kind) {
-            "medal" -> "home.php?mod=medal&mobile=2"
-            "task" -> "home.php?mod=task&mobile=2"
-            "magic" -> "home.php?mod=magic&mobile=2"
-            "group" -> "group.php?mod=index&mobile=2"
-            "credit" -> "home.php?mod=spacecp&ac=plugin&op=credit&id=boan_buycredit:buycredit&mobile=2"
-            else -> "home.php?mod=spacecp&mobile=2"
-        }
-        val doc = Jsoup.parse(Api.getText(path), Api.BASE)
-        val out = ArrayList<PageRow>()
-        fun add(t: String, d: String, href: String = "") {
-            val tt = t.trim(); if (tt.length !in 2..60) return
-            if (out.any { it.title == tt }) return
-            out.add(PageRow(tt, d.trim(), href))
-        }
-        when (kind) {
-            "medal" -> for (t in doc.select(".tit")) {
-                add(ElementClean(t), t.parent()?.selectFirst(".txt, .f_d")?.let { ElementClean(it) }.orEmpty())
-            }
-            "task" -> for (t in doc.select(".post_tit")) {
-                val row = t.closest("li") ?: t.parent()
-                val title = ElementClean(t)
-                val desc = row?.text()?.replace(title, "")?.trim()?.take(60).orEmpty()
-                val apply = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("do=apply") }?.attr("href")
-                val id = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("task") && it.attr("href").contains("id=") }?.attr("href")
-                    ?.let { Regex("id=(\\d+)").find(it)?.groupValues?.get(1) }
-                add(title, desc, apply ?: if (id != null) "home.php?mod=task&do=apply&id=$id&mobile=2" else "")
-            }
-            "magic" -> for (t in doc.select(".post_tit")) {
-                val row = t.closest("li") ?: t.parent()
-                val title = ElementClean(t)
-                val desc = row?.text()?.replace(title, "")?.trim()?.take(60).orEmpty()
-                val mid = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("operation=buy") && it.attr("href").contains("mid=") }?.attr("href")
-                    ?.let { Regex("mid=([A-Za-z0-9_:]+)").find(it)?.groupValues?.get(1) }
-                add(title, desc, if (mid != null) "magicbuy:$mid" else "")
-            }
-            "group" -> for (t in doc.select(".comiis_tm")) {
-                val row = t.closest("li") ?: t.parent()
-                val join = row?.select("a[href]")?.firstOrNull { it.attr("href").contains("action=join") }?.attr("href")
-                val fid = (join ?: row?.selectFirst("a[href^=forum-]")?.attr("href"))
-                    ?.let { Regex("(?:fid=|forum-)(\\d+)").find(it)?.groupValues?.get(1) }
-                add(ElementClean(t), "", if (fid != null) "groupjoin:$fid" else "")
-            }
-            else -> {
-                for (a in doc.select("a[href*=mod=spacecp], a[href*=mod=task], a[href*=mod=medal], a[href*=mod=magic]")) add(ElementClean(a), "")
-            }
-        }
-        if (out.isEmpty()) return pageRows(path)
-        return out.take(60)
-    }
-
-    /** 「我的-更多」各功能页：抓页面里的条目链接，供原生列表渲染（不打开 WebView） */
-    suspend fun pageRows(path: String): List<PageRow> {
-        val doc = Jsoup.parse(Api.getText(path), Api.BASE)
-        val out = LinkedHashMap<String, PageRow>()
-        val keys = listOf("thread-", "mod=task", "mod=medal", "mod=magic", "mod=space", "group.php", "mod=spacecp", "plugin.php", "mod=follow")
-        for (a in doc.select("a[href]")) {
-            val href = a.attr("href")
-            if (keys.none { href.contains(it) }) continue
-            if (href.startsWith("javascript")) continue
-            val t = ElementClean(a).replace(Regex("\\s+"), " ")
-            if (t.length !in 2..40) continue
-            if (t in out) continue
-            out[t] = PageRow(t, "", href)
-        }
-        return out.values.take(80).toList()
-    }
-
-    /** 执行一个页面内的动作链接（自动补 formhash），返回站点提示或通用结果 */
-    suspend fun runAction(url: String): String {
-        var u = url.replace("&amp;", "&")
-        if (u.startsWith("./")) u = u.substring(2)
-        val full = if (u.startsWith("http")) u else Api.BASE + u.removePrefix("/")
-        val withHash = if (full.contains("formhash=")) full else full + (if (full.contains("?")) "&" else "?") + "formhash=" + Session.current.formhash
-        val html = runCatching { Api.getText(withHash) }.getOrNull().orEmpty()
-        val body = html.substringAfter("<![CDATA[", html).substringBeforeLast("]]>").ifBlank { html }
-        val text = Jsoup.parse(body).text()
-        val msg = Jsoup.parse(body).selectFirst(".alert_info, .alert_error, #messagetext")?.text()?.trim()
-        if (!msg.isNullOrBlank()) return msg
-        return when {
-            text.contains("成功") -> "操作成功"
-            html.contains("Access Denied") -> "没有权限"
-            else -> "已提交"
-        }
-    }
-
     /**
      * 取附件字节。Discuz 附件链接的 aid 带签名(base64)，纯数字 aid 会被拒；
      * 依次尝试：直链路径 → 帖子页里的真实带签名链接 → 纯 aid，遇到 HTML 报错页就换下一种。
@@ -590,38 +505,6 @@ object Repo {
             msg.contains("已经购买") || msg.contains("已购买") -> "您已经购买过该主题"
             msg.isBlank() -> "购买请求已提交"
             else -> throw ApiException(msg, "buy")
-        }
-    }
-
-    /** 加入兴趣圈（fid）：POST formhash+fid+joinsubmit，实测返回成功页 */
-    /** 购买道具：POST formhash/operation/mid/magicnum/operatesubmit（字段实测自购买页） */
-    suspend fun buyMagic(mid: String): String {
-        val form = mapOf(
-            "formhash" to Session.current.formhash,
-            "operation" to "buy",
-            "mid" to mid,
-            "magicnum" to "1",
-            "operatesubmit" to "1",
-        )
-        val html = runCatching { Api.postForm(Api.BASE + "home.php?mod=magic&action=shop&operation=buy&mid=$mid&mobile=2", form) }.getOrNull().orEmpty()
-        val text = Jsoup.parse(html).text()
-        return when {
-            text.contains("Access Denied") -> "没有权限"
-            text.contains("不足") -> "星币不足"
-            text.contains("成功") || text.contains("购买") -> "已购买"
-            else -> "已提交"
-        }
-    }
-
-    suspend fun joinGroup(fid: String): String {
-        val form = mapOf("formhash" to Session.current.formhash, "fid" to fid, "joinsubmit" to "1")
-        val html = runCatching { Api.postForm(Api.BASE + "forum.php?mod=group&action=join&fid=$fid&mobile=2", form) }.getOrNull().orEmpty()
-        val text = Jsoup.parse(html).text()
-        return when {
-            text.contains("Access Denied") -> "没有权限"
-            text.contains("已经加入") || text.contains("已加入") -> "已加入该圈子"
-            text.contains("成功") || text.contains("加入") -> "已加入圈子"
-            else -> "已提交"
         }
     }
 
@@ -689,7 +572,7 @@ object Repo {
                     .map { if (it.startsWith("http")) it else Api.BASE + it.removePrefix("./") }
                     .distinct().take(3),
             )
-        }
+        }.filter { !Blocklist.blocked(it.title) && !Blocklist.blocked(it.summary) }
     }
 
 
@@ -739,7 +622,6 @@ fun ElementClean(e: org.jsoup.nodes.Element): String {
 
 /** 他人回复列表条目 */
 data class UserReply(val tid: String, val title: String, val summary: String, val time: String)
-data class PageRow(val title: String, val desc: String, val href: String)
 
 private fun guideForum(box: org.jsoup.nodes.Element): String {
     val scope = box.parent()

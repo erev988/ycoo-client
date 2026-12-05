@@ -7,6 +7,9 @@ import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import net.ycoo.forum.data.Api
+import net.ycoo.forum.data.Blocklist
+import net.ycoo.forum.data.DownloadStore
+import net.ycoo.forum.data.History
 import net.ycoo.forum.ui.Reactions
 import net.ycoo.forum.ui.theme.ThemeController
 
@@ -21,6 +24,9 @@ class YcooApp : Application(), ImageLoaderFactory {
         ThemeController.init(this)
         ThemeController.attach(this)
         Reactions.init(this)
+        Blocklist.init(this)
+        History.init(this)
+        DownloadStore.init(this)
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

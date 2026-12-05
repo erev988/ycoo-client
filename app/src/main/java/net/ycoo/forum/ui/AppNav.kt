@@ -53,6 +53,7 @@ import net.ycoo.forum.ui.screens.SearchScreen
 import net.ycoo.forum.ui.screens.SignScreen
 import net.ycoo.forum.ui.screens.ThreadScreen
 import net.ycoo.forum.ui.screens.ThemeScreen
+import net.ycoo.forum.ui.screens.ToolScreen
 import net.ycoo.forum.ui.screens.WebScreen
 
 /** 底部四个主标签 */
@@ -77,6 +78,7 @@ object Routes {
     fun post(fid: String) = "post?fid=$fid"
     fun myList(kind: String) = "my?kind=$kind"
     fun more(kind: String) = "more?kind=$kind"
+    fun tool(kind: String) = "tool?kind=$kind"
     fun pm(uid: String, name: String = "") = "pm?uid=$uid&name=${Uri.encode(name)}"
 }
 
@@ -166,6 +168,7 @@ fun AppRoot() {
                     composable("rank") { RankScreen(nav) }
                     composable("theme") { ThemeScreen(nav) }
                     composable("more?kind={kind}", listOf(qarg("kind"))) { MoreScreen(nav, it.arguments?.getString("kind").orEmpty()) }
+                    composable("tool?kind={kind}", listOf(qarg("kind"))) { ToolScreen(nav, it.arguments?.getString("kind").orEmpty()) }
                 }
 
                 if (showBar) {
