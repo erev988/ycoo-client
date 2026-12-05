@@ -90,6 +90,7 @@ import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.paged
 import net.ycoo.forum.ui.relTime
 import net.ycoo.forum.ui.components.SkeletonThreadList
+import net.ycoo.forum.ui.components.YcooSnackbarHost
 
 sealed interface MyRow {
     val key: String
@@ -143,7 +144,7 @@ fun MyListScreen(
     LaunchedEffect(kind) { vm.start(kind) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
-    Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = { BackBar(nav, myTitles[kind] ?: "") }) { pad ->
+    Scaffold(snackbarHost = { YcooSnackbarHost(snack) }, topBar = { BackBar(nav, myTitles[kind] ?: "") }) { pad ->
         MyListBody(nav, vm, Modifier.padding(pad))
     }
 }

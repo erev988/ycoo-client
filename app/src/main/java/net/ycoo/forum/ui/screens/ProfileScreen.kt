@@ -75,6 +75,7 @@ import net.ycoo.forum.ui.theme.LocalYcooExtra
 import net.ycoo.forum.ui.components.SkeletonRows
 import net.ycoo.forum.ui.components.SkeletonThreadList
 import androidx.compose.foundation.layout.Box
+import net.ycoo.forum.ui.components.YcooSnackbarHost
 
 /** 用户帖子（按作者搜索）分页 */
 class UserPostsVm(private val discovery: DiscoveryRepository) : ViewModel() {
@@ -116,7 +117,7 @@ fun ProfileScreen(
         loading = false
     }
 
-    Scaffold(containerColor = extra.background, snackbarHost = { SnackbarHost(snack) }, topBar = { BackBar(nav, "用户资料") }) { pad ->
+    Scaffold(containerColor = extra.background, snackbarHost = { YcooSnackbarHost(snack) }, topBar = { BackBar(nav, "用户资料") }) { pad ->
         when {
             loading -> Box(Modifier.padding(pad).fillMaxSize()) { SkeletonRows(6) }
             error != null -> ErrorBox(error!!, onRetry = { reload++ }, modifier = Modifier.padding(pad))
