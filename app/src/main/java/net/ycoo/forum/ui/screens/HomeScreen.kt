@@ -78,6 +78,7 @@ import net.ycoo.forum.ui.paged
 import net.ycoo.forum.ui.relTime
 import net.ycoo.forum.ui.theme.LocalYcooExtra
 import net.ycoo.forum.ui.components.SkeletonGuideList
+import net.ycoo.forum.ui.components.SkeletonRankCard
 
 class HomeVm(
     private val repo: DiscoveryRepository,
@@ -154,6 +155,12 @@ fun HomeScreen(
 
         // 排行榜：竖排列表，最多 10 条，只取标题
         val hotState = vm.hot
+        if (hotState is Load.Loading) {
+            item(key = "rank_title") {
+                SectionHeader("七日排行榜", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp))
+            }
+            item(key = "rank_skel") { SkeletonRankCard(6) }
+        }
         if (hotState is Load.Ok) {
             val top = hotState.data.take(10)
             if (top.isNotEmpty()) {

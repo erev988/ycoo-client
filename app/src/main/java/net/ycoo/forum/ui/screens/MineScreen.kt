@@ -250,10 +250,10 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.
             SectionHeader("更多", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
             MenuGroup {
                 MenuRow(Icons.Default.Palette, "外观（配色 / 深色）") { nav.navigate("theme") }
-                MenuRow(Icons.Default.SystemUpdate, "检查更新", trailing = "v$appVersion") { vm.checkUpdate(appVersion) }
                 webEntries.forEach { e ->
                     MenuRow(e.first, e.second) { nav.navigate(Routes.more(e.third)) }
                 }
+                MenuRow(Icons.Default.SystemUpdate, "检查更新", trailing = "v$appVersion") { vm.checkUpdate(appVersion) }
             }
 
             Spacer(Modifier.height(12.dp))
