@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
@@ -163,6 +164,17 @@ class ThreadVm : ViewModel() {
         }
     }
 
+    var buying by mutableStateOf(false); private set
+
+    fun buy(onDone: () -> Unit) = viewModelScope.launch {
+        if (buying) return@launch
+        buying = true
+        runCatching { Repo.buyThread(tid) }
+            .onSuccess { toast = it; posts.refresh(); onDone() }
+            .onFailure { toast = it.friendly() }
+        buying = false
+    }
+
     fun sendReply(text: String, done: () -> Unit) = viewModelScope.launch {
         if (text.isBlank()) { toast = "内容不能为空"; return@launch }
         runCatching { Repo.reply(tid, text.trim()) }
@@ -181,6 +193,7 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
     val webUrl = Api.BASE + "forum.php?mod=viewthread&tid=$tid&mobile=2"
     var menu by remember { mutableStateOf(false) }
     var showReply by remember { mutableStateOf(false) }
+    var showBuy by remember { mutableStateOf(false) }
     var replyText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     fun attUrl(a: Attachment) = Api.BASE + "forum.php?mod=attachment&aid=" + a.aid
@@ -308,7 +321,7 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                                 onImage = { nav.navigate(Routes.image(it)) },
                                 onReply = { requireLogin { showReply = true } },
                                 onLocked = { requireLogin { showReply = true } },
-                                onPayWeb = { nav.navigate(Routes.web(webUrl, "购买")) },
+                                onPayWeb = { requireLogin { showBuy = true } },
                                 onDownload = { downloadAtt(it) },
                                 onImport = { importAtt(it) },
                                 onImportUrl = { importUrl(it) },
@@ -319,6 +332,21 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                 }
             }
         }
+    }
+
+    if (showBuy) {
+        val priceTxt = vm.info?.price?.takeIf { it.isNotBlank() && it != "0" } ?: "?"
+        AlertDialog(
+            onDismissRequest = { showBuy = false },
+            title = { Text("购买主题") },
+            text = { Text("确认花费 $priceTxt 星币购买本主题？购买后可查看全部内容和附件。") },
+            confirmButton = {
+                TextButton(enabled = !vm.buying, onClick = { showBuy = false; vm.buy { } }) {
+                    Text(if (vm.buying) "购买中…" else "确认购买")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showBuy = false }) { Text("取消") } },
+        )
     }
 
     if (showReply) {

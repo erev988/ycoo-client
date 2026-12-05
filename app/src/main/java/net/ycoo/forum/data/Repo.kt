@@ -576,6 +576,23 @@ object Repo {
         throw ApiException("附件下载失败", "attach")
     }
 
+    /** 购买付费主题（实测：forum.php?mod=misc&action=pay&paysubmit=yes 返回「主题购买成功」） */
+    suspend fun buyThread(tid: String): String {
+        val fh = formhash()
+        val text = Api.postForm(
+            "forum.php?mod=misc&action=pay&paysubmit=yes&infloat=yes&inajax=1&mobile=2",
+            mapOf("formhash" to fh, "referer" to (Api.BASE + "./"), "tid" to tid, "handlekey" to "", "paysubmit" to "提交"),
+        )
+        val body = text.substringAfter("<![CDATA[", text).substringBefore("]]>").ifBlank { text }
+        val msg = runCatching { org.jsoup.Jsoup.parse(body).text() }.getOrDefault(body).trim()
+        return when {
+            msg.contains("成功") -> msg
+            msg.contains("已经购买") || msg.contains("已购买") -> "您已经购买过该主题"
+            msg.isBlank() -> "购买请求已提交"
+            else -> throw ApiException(msg, "buy")
+        }
+    }
+
     /** 加入兴趣圈（fid）：POST formhash+fid+joinsubmit，实测返回成功页 */
     /** 购买道具：POST formhash/operation/mid/magicnum/operatesubmit（字段实测自购买页） */
     suspend fun buyMagic(mid: String): String {
