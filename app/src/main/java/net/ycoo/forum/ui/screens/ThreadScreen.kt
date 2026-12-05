@@ -107,6 +107,7 @@ import net.ycoo.forum.ui.paged
 import net.ycoo.forum.ui.rememberStorageWriteRequester
 import net.ycoo.forum.ui.relTime
 import net.ycoo.forum.ui.components.SkeletonFloorList
+import net.ycoo.forum.ui.components.YcooSnackbarHost
 
 class ThreadVm(
     private val repo: ThreadRepository,
@@ -294,7 +295,7 @@ fun ThreadScreen(
     LaunchedEffect(replied) { if (replied) { back?.set("replied", false); vm.posts.refresh(); vm.toast = "回复成功" } }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { YcooSnackbarHost(snack) },
         topBar = {
             TopAppBar(
                 title = { Text(vm.info?.subject?.let(::decodeHtmlEntities) ?: "帖子", maxLines = 1, overflow = TextOverflow.Ellipsis) },

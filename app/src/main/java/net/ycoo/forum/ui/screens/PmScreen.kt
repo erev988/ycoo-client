@@ -58,6 +58,7 @@ import net.ycoo.forum.domain.library.MyContentRepository
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.relTime
 import net.ycoo.forum.ui.components.SkeletonRows
+import net.ycoo.forum.ui.components.YcooSnackbarHost
 
 class PmVm(
     private val content: MyContentRepository,
@@ -100,7 +101,7 @@ fun PmScreen(
     LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
     var text by rememberSaveable { mutableStateOf("") }
     Scaffold(
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { YcooSnackbarHost(snack) },
         topBar = { BackBar(nav, name.ifEmpty { "私信" }) },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {

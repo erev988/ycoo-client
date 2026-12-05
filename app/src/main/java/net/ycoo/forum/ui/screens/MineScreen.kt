@@ -89,6 +89,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.heightIn
 import net.ycoo.forum.domain.library.UpdateInstaller
 import androidx.compose.material3.LinearProgressIndicator
+import net.ycoo.forum.ui.components.YcooSnackbarHost
 
 class MineVm(
     private val account: AccountRepository,
@@ -200,7 +201,7 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.
 
     Scaffold(
         containerColor = LocalYcooExtra.current.background,
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { YcooSnackbarHost(snack) },
         topBar = { TopAppBar(title = { Text("我的", fontWeight = FontWeight.Bold) }) },
     ) { pad ->
         if (!session.loggedIn) {

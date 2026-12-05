@@ -68,6 +68,7 @@ import net.ycoo.forum.ui.openExternal
 import net.ycoo.forum.ui.paged
 import net.ycoo.forum.data.stripHtml
 import net.ycoo.forum.ui.components.SkeletonThreadList
+import net.ycoo.forum.ui.components.YcooSnackbarHost
 
 class ForumVm(private val repo: ForumRepository) : ViewModel() {
     var fid = ""; private set
@@ -113,7 +114,7 @@ fun ForumScreen(
     val p = vm.list
     Scaffold(
         containerColor = LocalYcooExtra.current.background,
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { YcooSnackbarHost(snack) },
         topBar = {
             TopAppBar(
                 title = { Text(vm.forum?.name ?: "版块", fontWeight = FontWeight.Bold) },

@@ -55,6 +55,7 @@ import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.components.SkeletonRows
+import net.ycoo.forum.ui.components.YcooSnackbarHost
 
 class SignVm(private val sign: SignRepository) : ViewModel() {
     var info by mutableStateOf<SignInfoView?>(null); private set
@@ -86,7 +87,7 @@ fun SignScreen(nav: NavController, vm: SignVm = viewModel { SignVm(AppContainer.
     LaunchedEffect(Unit) { vm.load() }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
-    Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = { BackBar(nav, "签到") }) { pad ->
+    Scaffold(snackbarHost = { YcooSnackbarHost(snack) }, topBar = { BackBar(nav, "签到") }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             val s = vm.info
             Card(Modifier.fillMaxWidth().padding(16.dp)) {

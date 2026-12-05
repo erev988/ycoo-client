@@ -43,6 +43,7 @@ import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.rememberStorageWriteRequester
 import androidx.navigation.NavController
 import android.net.Uri
+import net.ycoo.forum.ui.components.YcooSnackbarHost
 
 /** 全屏图片查看：双指缩放、拖动、双击放大/复位、右上角下载。 */
 @Composable
@@ -82,7 +83,7 @@ fun ImageViewerScreen(nav: NavController, url: String) {
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { YcooSnackbarHost(snack) },
         topBar = {
             // 全屏黑底看图：顶栏也必须黑底白字，否则白图标压在浅色顶栏上几乎看不见
             BackBar(
