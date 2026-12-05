@@ -90,6 +90,7 @@ import androidx.compose.foundation.layout.heightIn
 import net.ycoo.forum.domain.library.UpdateInstaller
 import androidx.compose.material3.LinearProgressIndicator
 import net.ycoo.forum.ui.components.YcooSnackbarHost
+import androidx.compose.runtime.DisposableEffect
 
 class MineVm(
     private val account: AccountRepository,
@@ -196,8 +197,21 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.
     }
     LaunchedEffect(session.uid) { vm.load() }
     val snack = remember { SnackbarHostState() }
-    LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
+    LaunchedEffect(vm.toast) {
+        // 先取出并清空，再挂起展示：否则离开页面时协程被取消，toast 不会被清掉，
+        // 回到该页面会重复弹同一条提示。
+        val msg = vm.toast ?: return@LaunchedEffect
+        vm.toast = null
+        snack.showSnackbar(msg)
+    }
     var confirmLogout by remember { mutableStateOf(false) }
+
+    // 离开「我的」时清掉检查更新的弹窗状态，避免切回标签页后又弹一次
+    DisposableEffect(Unit) {
+        onDispose {
+            if (vm.update !is UpdateState.Downloading) vm.dismissUpdate()
+        }
+    }
 
     Scaffold(
         containerColor = LocalYcooExtra.current.background,
