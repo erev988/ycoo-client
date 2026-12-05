@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import net.ycoo.forum.core.model.DownloadItem
 import java.io.File
 
 /** 附件下载、保存到「下载」目录、以及一键发送给「阅读」(Legado)。 */
@@ -59,7 +60,7 @@ object Files {
      * 保存字节到系统「下载/源论坛」并返回可打开记录（名称 + content/file uri + 大小）。
      * @param mime 指定 MIME（图片传 image 类型，附件传 null 则按扩展名推断）。
      */
-    fun saveBytes(ctx: Context, name: String, bytes: ByteArray, mime: String? = null, subDir: String = "源论坛"): DownloadStore.Item? {
+    fun saveBytes(ctx: Context, name: String, bytes: ByteArray, mime: String? = null, subDir: String = "源论坛"): DownloadItem? {
         val fileName = safeName(name)
         val m = mime ?: mimeOf(fileName)
         return runCatching {
@@ -72,13 +73,13 @@ object Files {
                 val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: return@runCatching null
                 ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                DownloadStore.Item(fileName, uri.toString(), bytes.size.toLong(), System.currentTimeMillis(),
+                DownloadItem(fileName, uri.toString(), bytes.size.toLong(), System.currentTimeMillis(),
                     if (m.startsWith("image/")) "image" else "file")
             } else {
                 val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subDir).apply { mkdirs() }
                 val f = File(dir, fileName)
                 f.writeBytes(bytes)
-                DownloadStore.Item(fileName, f.absolutePath, bytes.size.toLong(), System.currentTimeMillis(),
+                DownloadItem(fileName, f.absolutePath, bytes.size.toLong(), System.currentTimeMillis(),
                     if (m.startsWith("image/")) "image" else "file")
             }
         }.getOrNull()

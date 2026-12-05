@@ -48,11 +48,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.Api
-import net.ycoo.forum.data.Repo
 import net.ycoo.forum.data.Session
 import net.ycoo.forum.ui.BackBar
 import net.ycoo.forum.ui.Routes
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.identity.AccountRepository
 import net.ycoo.forum.ui.friendly
 
 /** Discuz 默认安全提问（登录表单 questionid 0~7） */
@@ -61,22 +61,26 @@ private val questions = listOf(
     "您个人计算机的型号", "您最喜欢的餐馆名称", "驾驶执照最后四位数字",
 )
 
-class LoginVm : ViewModel() {
+class LoginVm(private val account: AccountRepository) : ViewModel() {
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
+
+    fun refreshSession() {
+        viewModelScope.launch { runCatching { account.refreshSession() } }
+    }
 
     fun login(u: String, p: String, q: Int, a: String) {
         if (u.isBlank() || p.isEmpty()) { error = "请输入用户名和密码"; return }
         busy = true; error = null
         viewModelScope.launch {
-            runCatching { Repo.login(u.trim(), p, q.toString(), a) }.onFailure { error = it.friendly() }
+            runCatching { account.login(u.trim(), p, q.toString(), a) }.onFailure { error = it.friendly() }
             busy = false
         }
     }
 }
 
 @Composable
-fun LoginScreen(nav: NavController, vm: LoginVm = viewModel()) {
+fun LoginScreen(nav: NavController, vm: LoginVm = viewModel { LoginVm(AppContainer.accountRepository) }) {
     var user by rememberSaveable { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
@@ -86,7 +90,7 @@ fun LoginScreen(nav: NavController, vm: LoginVm = viewModel()) {
     var advanced by rememberSaveable { mutableStateOf(false) }
     val session by Session.state.collectAsState()
 
-    LaunchedEffect(Unit) { Repo.refreshSession() }
+    LaunchedEffect(Unit) { vm.refreshSession() }
     // 原生登录成功、或从网页登录页返回后 Session 变为已登录，都会自动返回
     LaunchedEffect(session.loggedIn) { if (session.loggedIn) nav.popBackStack() }
 
@@ -135,11 +139,11 @@ fun LoginScreen(nav: NavController, vm: LoginVm = viewModel()) {
             }
             HorizontalDivider()
             OutlinedButton(
-                onClick = { nav.navigate(Routes.web(Api.BASE + "member.php?mod=logging&action=login&mobile=2", "网页登录")) },
+                onClick = { nav.navigate(Routes.web(AppContainer.siteLinks.loginWeb(), "网页登录")) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("用网页登录（遇到验证码时使用）") }
             OutlinedButton(
-                onClick = { nav.navigate(Routes.web(Api.BASE + "member.php?mod=register&mobile=2", "注册")) },
+                onClick = { nav.navigate(Routes.web(AppContainer.siteLinks.registerWeb(), "注册")) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("注册账号") }
             Text(

@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package net.ycoo.forum.ui.screens
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.View
@@ -34,7 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import net.ycoo.forum.data.Api
-import net.ycoo.forum.data.Repo
+import net.ycoo.forum.di.AppContainer
 import net.ycoo.forum.ui.BackBar
 
 /**
@@ -112,7 +115,7 @@ fun WebScreen(nav: NavController, url: String, title: String) {
     DisposableEffect(Unit) {
         onDispose {
             Api.cookies.importFromWebView()
-            CoroutineScope(Dispatchers.IO).launch { runCatching { Repo.refreshSession() } }
+            CoroutineScope(Dispatchers.IO).launch { runCatching { AppContainer.accountRepository.refreshSession() } }
             webRef?.let { wv ->
                 runCatching {
                     (wv.parent as? android.view.ViewGroup)?.removeView(wv)

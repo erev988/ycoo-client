@@ -21,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -49,6 +51,7 @@ sealed interface Load<out T> {
 
 /** 异常 → 用户能看懂的中文 */
 fun Throwable.friendly(): String = when (this) {
+    is net.ycoo.forum.core.error.AppError -> userMessage
     is java.net.UnknownHostException -> "网络不可用，请检查网络"
     is java.net.SocketTimeoutException -> "连接超时，请重试"
     is javax.net.ssl.SSLException -> "安全连接失败，请重试"
@@ -144,6 +147,7 @@ fun LazyListState.OnNearEnd(threshold: Int = 4, onNearEnd: () -> Unit) {
 fun BackBar(
     nav: NavController,
     title: String,
+    colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     TopAppBar(
@@ -153,6 +157,7 @@ fun BackBar(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
             }
         },
+        colors = colors,
         actions = actions,
     )
 }

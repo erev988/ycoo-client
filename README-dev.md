@@ -1,0 +1,244 @@
+# 源论坛 Android 客户端 · 开发手册
+
+面向改代码的人。使用者请看 [README.md](README.md)。
+
+上游是无法修改的 Discuz 论坛，数据层只做一件事：**把脏协议翻译成干净模型**。
+
+- Kotlin 2.0 · Compose · Material3 · minSdk 26 / compileSdk 35 · JDK 17
+- OkHttp · Jsoup · kotlinx.serialization · Coil · MIT
+
+---
+
+## 结构
+
+```
+core/      error/AppError   result/AppResult   model/（领域只读模型 + Tid/Fid/Uid/Pid）
+domain/    端口 interface：content / identity / commerce / discovery（含 FeedPreference）/
+           interaction / library / wellbeing
+data/      Api Cookies Files Mirrors Session Util        基础设施（无业务）
+           remote/discuz   DiscuzClient Envelope ErrorMapper MirrorRegistry SessionSignal
+           remote/dto      仅 wire 结构，站点字段名只能出现在这里
+           remote/mapper   DTO / HTML → 领域模型
+           remote/html     纯函数 scraper
+           remote/action   表单动作
+           repository      端口实现
+           local           SharedPreferences 实现
+ui/        Compose 屏幕 / 主题 / 导航
+di/        AppContainer 手动装配
+```
+
+**依赖方向**
+
+```
+ui ──► domain ◄── data        core 被全部依赖
+```
+
+- `core/`、`domain/` 不得出现 `android.*`、`okhttp3.*`、`org.jsoup.*`、`kotlinx.serialization.*`
+- `ui/` 不得直接用 `data/`（例外：`Api.getBytes` 取图片原图、`Api.switchBase` 线路面板、`Api.cookies` WebView 同步、`Files` 文件保存）
+- `ui/` 不得出现 `Api.BASE`，一律走 `SiteLinks`
+
+---
+
+## 约定
+
+**1. 站点方言只活在 `dto` / `mapper`**
+
+数字字符串转 Int、相对 URL 转绝对、`0/1` 转布尔，全部在 mapper 完成。领域模型和 UI 里不允许出现 `dbdateline`、`toIntSafe`、`Api.BASE` 拼接。
+
+**2. 错误一律 `AppError`（sealed）**
+
+```kotlin
+AppError.Unauthenticated / Forbidden / NotFound / PaymentRequired(price)
+AppError.RateLimited / Network / Timeout / Protocol / Unknown
+```
+
+`messageval` 与 IOException 的翻译集中在 `ErrorMapper`；UI 用 `Throwable.friendly()`。**禁止**抛 `RuntimeException("中文")`。
+
+**3. 副作用走构造参数**
+
+```kotlin
+ThreadRepositoryImpl(client, blockPolicy, HistoryRecorder(historyRepo))
+AccountRepositoryImpl(client, session, onLoggedOut = { cookies.clear(); Session.reset() })
+```
+
+不要在仓库方法体里直接 `History.record(...)` 或改 Session。
+
+**4. 抓取与解析分离**
+
+```kotlin
+object GuideScraper { fun parse(html: String, base: String): List<GuideThreadView> }
+```
+
+scraper 是纯函数（不发请求），repository 负责「抓 → parse → 应用 BlockPolicy」。
+
+**5. 只有不变量才建模**
+
+只有 `ThreadAccess`（Free/Locked/Unlocked）是真的值对象业务。
+其余是只读 data class，**不要**给 `ForumSummary` 之类加行为。
+
+---
+
+## 加东西
+
+**新的 JSON 接口** — dto → mapper → core/model → domain 端口 → repository 实现 → AppContainer → mapper 测试
+
+**新的 HTML 抓取** — `data/remote/html/XxxScraper.kt`（object + `parse(html, base)`）→ 先写 fixture 测试 → repository 里 `client.getText()` 后调用
+
+**新的表单动作** — `remote/html/` 加返回解析器（收敛成 sealed）→ `remote/action/` 加动作类 → domain 端口 → repository 一行委托
+
+**新的本地存储** — `domain/library/LocalStores.kt` 加 interface → `data/local/PrefsXxx.kt`（构造期注入 `Context`）→ AppContainer。
+不要写 `object Xxx { fun init(ctx) }`，静态字段 + 启动注入无法测试。
+
+---
+
+## 构建
+
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease      # 未配 keystore 时回退 debug 签名
+```
+
+签名环境变量：`KEYSTORE_FILE` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`（四个齐且文件存在才启用 release 签名）。
+
+---
+
+## 坑
+
+**会话快照只在响应带 `member_uid` 时覆盖**（`SessionSignal`）
+
+`CommonDto` 全字段有默认值，任何 JSON 都能解析成功。动作接口（recommend / favthread / sendreply）只回 `{"Message":{...}}`，把它当快照会让 `uid` 变成 `"0"` → **点个赞就把自己登出**。
+
+```kotlin
+when {
+    SessionSignal.carriesSession(vars) -> onCommon(...)
+    SessionSignal.isAuthFailure(mv)    -> onSessionExpired()
+}
+```
+
+不变量：登录态只允许被「带会话字段的响应」或「明确鉴权失败」改变。`SessionSignalTest` 守着。
+
+**ViewModel 必须带 factory**
+
+全部 VM 靠构造注入依赖、无无参构造。无 factory 的 `viewModel()` 会抛 `InstantiationException`，表现是**进程直接闪退**。
+
+```kotlin
+val vm: MyListVm = viewModel(key = "msg_$kind") {
+    MyListVm(AppContainer.myContentRepository, AppContainer.interactionRepository)
+}
+```
+
+**深色页面要同时改顶栏配色**
+
+`Scaffold(containerColor = Color.Black)` 只改内容底色，`TopAppBar` 仍是浅色。图标 tint 写死白色 → 白底白图标（图片查看器下载按钮曾如此）。
+
+```kotlin
+BackBar(nav, "图片", colors = TopAppBarDefaults.topAppBarColors(
+    containerColor = Color.Black, titleContentColor = Color.White,
+    navigationIconContentColor = Color.White, actionIconContentColor = Color.White,
+)) { ... }
+```
+
+`TopAppBarColors` 是实验 API，调用方文件需 `@file:OptIn(ExperimentalMaterial3Api::class)`。
+
+**线路与 Cookie 单一真相**
+
+`MirrorRegistry.lines` 是唯一来源，`Mirrors.all` 与 `Cookies.MIRROR_HOSTS` 都从它派生。加线路只改一处。
+全部镜像指向同一后端，`PersistentCookieJar` 对镜像域名下发全部 Cookie，切线路不掉登录。
+新镜像必须确认指向同一后端，否则会泄露登录态。
+
+**上传凭证按 fid 隔离**
+
+```kotlin
+private val authCache = HashMap<String, Pair<String, String>>()  // 不能是全局单值
+```
+
+**附件 aid 带签名**
+
+纯数字 aid 会被拒。`DiscuzAttachmentFetcher` 三段降级：直链路径 → 帖子页里的签名链接 → 纯 aid，并检测 HTML 错误页。
+
+**分页：越界返回第 1 页 + 屏蔽词会清空整页**
+
+两件事都会让「到底」判错：
+
+1. Discuz 页码越界返回**第 1 页**→ `ui/Paged.kt` 按 key 去重，整页重复视为到底
+2. 屏蔽词可能把一整页过滤成空 → **必须用过滤前的条数判断** `hasMore`
+
+```kotlin
+val raw = env.list<ThreadItemDto>("forum_threadlist")   // 过滤前
+val kept = raw.filterNot { blockPolicy.blocks(it.subject) }
+Page(kept, curPage, perPage, hasMorePages(raw.size, curPage, perPage, total))
+```
+
+`hasMorePages` 在 `core/model/Page.kt`，`PageTest` 守着（4 例）。首页信息流返回 `FeedPage(items, hasMore)`，同样由 data 层给结论。
+
+**其它**
+
+- 明文流量已关（`usesCleartextTraffic="false"`），新线路必须 HTTPS
+- 保存文件：Android 10+ 走 MediaStore 不要权限；8.0–9 走传统路径，清单按 `maxSdkVersion=28` 声明了 `WRITE_EXTERNAL_STORAGE`，
+  UI 用 `rememberStorageWriteRequester()`（`ui/StoragePermission.kt`）先申请再保存
+- `AppContainer.init` 必须在 `Api.init` 之后、任何 ViewModel 创建之前
+
+---
+
+## 测试
+
+59 个 JVM 单测，无 Android 依赖。覆盖 mapper 翻译、6 个 scraper、错误映射、访问不变量、会话信号、分页判定。
+
+**fixture 两个坑**
+
+1. 真实 href 是 `&amp;`，Jsoup 解析后变 `&`，fixture 必须写 `&amp;`
+2. 搜索结果的 pid 是 `#pid666` 锚点形式，正则不能带 `=`（`Regex("pid(\\d+)")`）
+
+原则：能离线测的逻辑不放需要联网的地方。不测 `DiscuzClient` 真实网络。
+
+---
+
+## CI
+
+| 工作流 | 触发 | 内容 |
+|---|---|---|
+| `android-ci.yml` | push / PR / 手动 | `testDebugUnitTest` → `assembleDebug`，上传 APK 与报告 |
+| `build.yml` | push main、`v*` tag、手动 | debug + release 构建，打 tag 时发布 Release |
+
+**不要用 `android-actions/setup-android`**：它固定的 cmdline-tools 版本与 runner 镜像内置的冲突，`--licenses` 退出码 1。直接用预装路径：
+
+```yaml
+env:
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+```
+
+Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
+
+---
+
+## 审查清单
+
+- [ ] `core/` `domain/` 无 android / okhttp / jsoup / serialization
+- [ ] 新站点字段名只在 `dto`
+- [ ] 相对 URL 在 mapper 转绝对；UI 无 `Api.BASE`
+- [ ] 新错误是 `AppError` 子类
+- [ ] 新副作用是构造参数
+- [ ] 新 HTML 解析是纯函数 + fixture 测试
+- [ ] 分页 `hasMore` 用**过滤前**条数（`hasMorePages`），不要在 UI 用 `isNotEmpty()` 推断
+- [ ] 新存储端口构造期注入 `Context`
+- [ ] 每处 `viewModel(...)` 都带 factory
+- [ ] 未新增「刷新会话」的调用点；改了 `parseEnvelope` 就跑 `SessionSignalTest`
+- [ ] 深色页面顶栏配色与图标 tint 一致
+- [ ] 动了 `ui/screens/*` 就把 tab 和入口实际点一遍（闪退编译期不报）
+- [ ] 本地 `testDebugUnitTest` + `assembleDebug` 通过
+
+---
+
+## 待改进
+
+1. `data/Cookies.kt` 下沉到 `remote/discuz/CookieStore`
+2. `Files.saveBytes` 拆成写文件 + 登记记录两步
+3. UI 的 `Api.getBytes` 包成 `ImageFetcher` 端口
+4. 付费墙占位判定目前靠中文前缀「付费主题」，站点改文案会失效；应按结构特征（未购买时 attachments 为 null）加固
+
+**不建议**：引 Hilt/Koin（`AppContainer` 够用）、拆 Gradle 多模块、给只读模型加行为。
+
+---
+
+重构全过程见 [`docs/refactor/2026-12-05-data-layer-review.md`](docs/refactor/2026-12-05-data-layer-review.md)。MIT License。

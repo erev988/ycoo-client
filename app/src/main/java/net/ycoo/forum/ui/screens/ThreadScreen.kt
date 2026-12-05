@@ -5,7 +5,6 @@ package net.ycoo.forum.ui.screens
 import net.ycoo.forum.data.Files
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ModalBottomSheet
 import net.ycoo.forum.ui.Reactions
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -16,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,12 +37,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,13 +74,21 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
-import net.ycoo.forum.data.Api
-import net.ycoo.forum.data.Attachment
-import net.ycoo.forum.data.Post
-import net.ycoo.forum.data.Repo
+import net.ycoo.forum.core.model.AttachmentRef
+import net.ycoo.forum.core.model.PostView
+import net.ycoo.forum.core.model.ThreadAccess
+import net.ycoo.forum.core.model.ThreadInfoView
+import net.ycoo.forum.core.model.Tid
+import net.ycoo.forum.domain.content.ComposeRepository
+import net.ycoo.forum.domain.interaction.ActionResult
+import net.ycoo.forum.domain.interaction.InteractionRepository
+import net.ycoo.forum.domain.library.MyContentRepository
 import net.ycoo.forum.data.Session
-import net.ycoo.forum.data.ThreadInfo
-import net.ycoo.forum.data.toIntSafe
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.commerce.UnlockOutcome
+import net.ycoo.forum.domain.commerce.UnlockRepository
+import net.ycoo.forum.domain.content.AttachmentRepository
+import net.ycoo.forum.domain.content.ThreadRepository
 import net.ycoo.forum.ui.Avatar
 import net.ycoo.forum.ui.ErrorBox
 import net.ycoo.forum.ui.HtmlContent
@@ -99,11 +104,20 @@ import net.ycoo.forum.ui.countText
 import net.ycoo.forum.ui.decodeHtmlEntities
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.paged
+import net.ycoo.forum.ui.rememberStorageWriteRequester
 import net.ycoo.forum.ui.relTime
 
-class ThreadVm : ViewModel() {
+class ThreadVm(
+    private val repo: ThreadRepository,
+    private val unlock: UnlockRepository,
+    private val attachments: AttachmentRepository,
+    private val interaction: InteractionRepository,
+    private val compose: ComposeRepository,
+    private val content: MyContentRepository,
+) : ViewModel() {
     var tid = ""; private set
-    var info by mutableStateOf<ThreadInfo?>(null); private set
+    var info by mutableStateOf<ThreadInfoView?>(null); private set
+    var access by mutableStateOf<ThreadAccess>(ThreadAccess.Free); private set
     var reward by mutableStateOf<String?>(null); private set
     var onlyAuthor by mutableStateOf(false); private set
     var reverse by mutableStateOf(false); private set
@@ -111,12 +125,14 @@ class ThreadVm : ViewModel() {
     var liked by mutableStateOf(false); private set
     var faved by mutableStateOf(false); private set
 
-    val posts = paged<Post>({ it.pid }) { page ->
-        val r = Repo.viewThread(tid, page, if (onlyAuthor) info?.authorid else null, reverse)
-        if (page == 1) { info = r.thread; reward = r.reward }
-        val total = (r.thread.replies.toIntOrNull() ?: 0) + 1
-        val more = r.posts.isNotEmpty() && page * r.perPage < total
-        r.posts to more
+    val posts = paged<PostView>({ it.pid.value }) { page ->
+        val r = repo.view(tid, page, if (onlyAuthor) info?.authorId?.value else null, reverse)
+        if (page == 1) {
+            info = r.thread
+            reward = r.reward
+            access = r.access
+        }
+        r.posts.items to r.posts.hasMore
     }
 
     fun start(id: String) {
@@ -132,35 +148,41 @@ class ThreadVm : ViewModel() {
     fun like() {
         if (liked) { toast = "已点过赞"; return }
         viewModelScope.launch {
-            runCatching { Repo.recommend(tid) }
-                .onSuccess { liked = true; Reactions.setLiked(tid, true); toast = "已点赞" }
-                .onFailure {
-                    val msg = it.message.orEmpty()
-                    if (msg.contains("已经") || msg.contains("重复") || msg.contains("评价过")) {
-                        liked = true; Reactions.setLiked(tid, true); toast = "已点过赞"
-                    } else toast = it.friendly()
+            toast = try {
+                when (val r = interaction.like(Tid(tid))) {
+                    is ActionResult.Done -> { liked = true; Reactions.setLiked(tid, true); r.message }
+                    is ActionResult.AlreadyDone -> { liked = true; Reactions.setLiked(tid, true); r.message }
+                    is ActionResult.NotAvailable -> r.message
                 }
+            } catch (e: Throwable) {
+                e.friendly()
+            }
         }
     }
 
     fun favorite() = viewModelScope.launch {
         if (faved) {
-            val favid = runCatching { Repo.myFavThreads(1).firstOrNull { it.id == tid }?.favid }.getOrNull()
-            if (favid != null) {
-                runCatching { Repo.unFavorite(favid) }
+            // 取消收藏需要收藏 id（favid），先在我的收藏里找
+            val favId = runCatching {
+                content.myFavoriteThreads(1).firstOrNull { it.targetId == tid }?.favId
+            }.getOrNull()
+            if (favId != null) {
+                runCatching { interaction.unfavorite(favId) }
                     .onSuccess { faved = false; Reactions.setFaved(tid, false); toast = "已取消收藏" }
                     .onFailure { toast = it.friendly() }
             } else {
                 faved = false; Reactions.setFaved(tid, false); toast = "已取消收藏"
             }
         } else {
-            runCatching { Repo.favThread(tid) }
-                .onSuccess { faved = true; Reactions.setFaved(tid, true); toast = "已收藏" }
-                .onFailure {
-                    val msg = it.message.orEmpty()
-                    if (msg.contains("已经") || msg.contains("收藏过")) { faved = true; Reactions.setFaved(tid, true); toast = "已收藏" }
-                    else toast = it.friendly()
+            toast = try {
+                when (val r = interaction.favorite(Tid(tid))) {
+                    is ActionResult.Done -> { faved = true; Reactions.setFaved(tid, true); r.message }
+                    is ActionResult.AlreadyDone -> { faved = true; Reactions.setFaved(tid, true); r.message }
+                    is ActionResult.NotAvailable -> r.message
                 }
+            } catch (e: Throwable) {
+                e.friendly()
+            }
         }
     }
 
@@ -169,45 +191,71 @@ class ThreadVm : ViewModel() {
     fun buy(onDone: () -> Unit) = viewModelScope.launch {
         if (buying) return@launch
         buying = true
-        runCatching { Repo.buyThread(tid) }
-            .onSuccess { toast = it; posts.refresh(); onDone() }
-            .onFailure { toast = it.friendly() }
-        buying = false
+        try {
+            toast = when (val r = unlock.purchase(Tid(tid))) {
+                is UnlockOutcome.Purchased -> r.message
+                UnlockOutcome.AlreadyOwned -> "您已经购买过该主题"
+            }
+            posts.refresh(); onDone()
+        } catch (e: Throwable) {
+            toast = e.friendly()
+        } finally {
+            buying = false
+        }
     }
+
+    /** 取附件字节。未解锁的付费主题由 AttachmentRepository 在发请求前拦截。 */
+    suspend fun download(attachment: AttachmentRef): ByteArray =
+        attachments.fetch(Tid(tid), attachment, access)
 
     fun sendReply(text: String, done: () -> Unit) = viewModelScope.launch {
         if (text.isBlank()) { toast = "内容不能为空"; return@launch }
-        runCatching { Repo.reply(tid, text.trim()) }
+        runCatching { compose.reply(tid, text.trim(), null, emptyList()) }
             .onSuccess { toast = "回复成功"; done(); posts.refresh() }
             .onFailure { toast = it.friendly() }
     }
 }
 
 @Composable
-fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key = "thread$tid")) {
+fun ThreadScreen(
+    nav: NavController,
+    tid: String,
+    vm: ThreadVm = viewModel(key = "thread$tid") {
+        ThreadVm(
+            AppContainer.threadRepository,
+            AppContainer.unlockRepository,
+            AppContainer.attachmentRepository,
+            AppContainer.interactionRepository,
+            AppContainer.composeRepository,
+            AppContainer.myContentRepository,
+        )
+    },
+) {
     LaunchedEffect(tid) { vm.start(tid) }
     val session by Session.state.collectAsState()
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
     val ctx = LocalContext.current
-    val webUrl = Api.BASE + "forum.php?mod=viewthread&tid=$tid&mobile=2"
+    val webUrl = AppContainer.siteLinks.threadWeb(tid)
     var menu by remember { mutableStateOf(false) }
     var showReply by remember { mutableStateOf(false) }
     var showBuy by remember { mutableStateOf(false) }
     var replyText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    fun attUrl(a: Attachment) = Api.BASE + "forum.php?mod=attachment&aid=" + a.aid
-    fun attName(a: Attachment): String {
-        val raw = a.filename.ifBlank { a.attachment.substringAfterLast('/') }
-        return if (raw.contains('.')) raw else raw + "." + a.attachment.substringAfterLast('.', "zip")
+
+    fun attName(a: AttachmentRef): String {
+        val raw = a.filename.ifBlank { a.path.substringAfterLast('/') }
+        return if (raw.contains('.')) raw else raw + "." + a.path.substringAfterLast('.', "zip")
     }
-    fun downloadAtt(a: Attachment) {
+    val ensureWrite = rememberStorageWriteRequester()
+    fun downloadAtt(a: AttachmentRef) = ensureWrite { granted ->
+        if (!granted) { vm.toast = "需要存储权限才能保存到下载目录"; return@ensureWrite }
         scope.launch {
             vm.toast = runCatching {
-                val bytes = Repo.fetchAttachment(tid, a.aid, a.attachment)
+                val bytes = vm.download(a)
                 val item = Files.saveBytes(ctx, attName(a), bytes)
                 if (item != null) {
-                    net.ycoo.forum.data.DownloadStore.add(item.name, item.uri, item.size, item.kind)
+                    AppContainer.downloadRepository.add(item)
                     "已保存到 下载/源论坛/${item.name}"
                 } else "保存失败"
             }.getOrElse { it.friendly() }
@@ -227,10 +275,10 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
             }.getOrElse { it.friendly() }
         }
     }
-    fun importAtt(a: Attachment) {
+    fun importAtt(a: AttachmentRef) {
         scope.launch {
             vm.toast = runCatching {
-                val bytes = Repo.fetchAttachment(tid, a.aid, a.attachment)
+                val bytes = vm.download(a)
                 val f = Files.writeCache(ctx, attName(a), bytes)
                 if (Files.openWithReader(ctx, f)) "已发送到「阅读」，请在阅读里确认导入" else "没找到可导入的应用（需安装「阅读」）"
             }.getOrElse { it.friendly() }
@@ -260,7 +308,7 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                         DropdownMenuItem(text = { Text("分享链接") }, onClick = {
                             menu = false
                             val i = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_TEXT, "${vm.info?.subject?.let(::decodeHtmlEntities) ?: ""} ${Api.BASE}thread-$tid-1-1.html")
+                                .putExtra(Intent.EXTRA_TEXT, "${vm.info?.subject?.let(::decodeHtmlEntities) ?: ""} ${AppContainer.siteLinks.threadShare(tid)}")
                             ctx.startActivity(Intent.createChooser(i, "分享"))
                         })
                     }
@@ -280,7 +328,7 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                         modifier = Modifier.weight(1f).height(44.dp),
                     ) {
                         Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 16.dp)) {
-                            Text(if (vm.info?.closed == "1") "帖子已关闭" else "说点什么…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (vm.info?.closed == true) "帖子已关闭" else "说点什么…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Spacer(Modifier.width(6.dp))
@@ -314,14 +362,14 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
                     LazyColumn(
                         state = state,
                         modifier = Modifier.fillMaxSize().background(LocalYcooExtra.current.background),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp),
                     ) {
                         vm.info?.let { info -> item(key = "head") { ThreadHeader(info, vm.reward) } }
-                        items(p.items, key = { it.pid }) { post ->
+                        items(p.items, key = { it.pid.value }) { post ->
                             PostItem(
                                 post = post,
-                                isOwner = post.authorid == vm.info?.authorid,
-                                onUser = { nav.navigate(Routes.user(post.authorid)) },
+                                isOwner = post.authorId.value == vm.info?.authorId?.value,
+                                onUser = { nav.navigate(Routes.user(post.authorId.value)) },
                                 onImage = { nav.navigate(Routes.image(it)) },
                                 onReply = { requireLogin { showReply = true } },
                                 onLocked = { requireLogin { showReply = true } },
@@ -339,7 +387,7 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
     }
 
     if (showBuy) {
-        val priceTxt = vm.info?.price?.takeIf { it.isNotBlank() && it != "0" } ?: "?"
+        val priceTxt = (vm.info?.price ?: 0).takeIf { it > 0 }?.toString() ?: "?"
         AlertDialog(
             onDismissRequest = { showBuy = false },
             title = { Text("购买主题") },
@@ -376,22 +424,22 @@ fun ThreadScreen(nav: NavController, tid: String, vm: ThreadVm = viewModel(key =
 }
 
 @Composable
-private fun ThreadHeader(info: ThreadInfo, reward: String?) {
+private fun ThreadHeader(info: ThreadInfoView, reward: String?) {
     val extra = LocalYcooExtra.current
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
         Text(decodeHtmlEntities(info.subject), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${countText(info.views)} 浏览 · ${countText(info.replies)} 回复 · ${info.recommend_add} 赞 · ${info.favtimes} 收藏",
+                "${countText(info.views.toString())} 浏览 · ${countText(info.replies.toString())} 回复 · ${info.likes} 赞 · ${info.favTimes} 收藏",
                 style = MaterialTheme.typography.labelMedium, color = extra.faint,
             )
         }
-        if (reward != null || (info.price.toIntSafe() > 0 && info.special == "0")) {
+        if (reward != null || (info.price > 0 && info.special == 0)) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (reward != null) TagChip("悬赏 $reward")
-                if (info.price.toIntSafe() > 0 && info.special == "0") TagChip("付费主题 ${info.price} 星币")
+                if (info.price > 0 && info.special == 0) TagChip("付费主题 ${info.price} 星币")
             }
         }
     }
@@ -401,27 +449,27 @@ private val floorNames = listOf("", "楼主", "沙发", "板凳", "地板")
 
 @Composable
 private fun PostItem(
-    post: Post,
+    post: PostView,
     isOwner: Boolean,
     onUser: () -> Unit,
     onImage: (String) -> Unit,
     onReply: () -> Unit,
     onLocked: () -> Unit,
     onPayWeb: () -> Unit,
-    onDownload: (Attachment) -> Unit,
-    onImport: (Attachment) -> Unit,
+    onDownload: (AttachmentRef) -> Unit,
+    onImport: (AttachmentRef) -> Unit,
     onImportUrl: (String) -> Unit,
 ) {
     val uri = LocalUriHandler.current
     val extra = LocalYcooExtra.current
-    val pos = post.position.toIntSafe()
+    val pos = post.position
     val isOp = pos == 1
     AppCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
         highlight = isOp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clickable(onClick = onUser)) { Avatar(post.authorid, 34.dp, post.author) }
+            Box(Modifier.clickable(onClick = onUser)) { Avatar(post.authorId.value, 34.dp, post.author) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).clickable(onClick = onUser)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -431,7 +479,7 @@ private fun PostItem(
                         TagChip("楼主")
                     }
                 }
-                Text(relTime(post.dbdateline.toLongOrNull() ?: 0, post.dateline), style = MaterialTheme.typography.labelSmall, color = extra.faint)
+                Text(relTime(post.postTime, post.timeText), style = MaterialTheme.typography.labelSmall, color = extra.faint)
             }
             Text(
                 floorNames.getOrNull(pos)?.takeIf { it.isNotEmpty() } ?: "${pos}#",
@@ -441,9 +489,8 @@ private fun PostItem(
         }
         Spacer(Modifier.height(10.dp))
         val msg = post.message
-        // 付费主题未解锁时，服务端返回的只是占位记录（附件为空壳/文件名空），不渲染附件与图片，避免误导
-        val locked = msg.startsWith("付费主题")
-        if (locked) {
+        // 付费主题未解锁：模型层已清空附件并标记占位楼层，这里只渲染购买入口
+        if (post.isPaywallPlaceholder) {
             Row(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
@@ -475,17 +522,15 @@ private fun PostItem(
                 }
             }
         }
-        if (!locked) {
-            // 正文未引用的图片（imagelist 中且不在 message 里）追加到正文后（API.md §2.12）
-            val byAid = post.attachments.associateBy { it.aid }
-            val extraImgs = post.imagelist.mapNotNull { byAid[it] }.filter { !msg.contains(it.attachment) }
-            for (img in extraImgs) AsyncImage(
-                model = img.fullUrl, contentDescription = img.filename, contentScale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { onImage(img.fullUrl) },
+        if (!post.isPaywallPlaceholder) {
+            // 正文未引用的图片（imagelist 中且不在 message 里），mapper 已算好
+            for (img in post.extraImages) AsyncImage(
+                model = img.url, contentDescription = img.filename, contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { onImage(img.url) },
             )
             // 名称为空或没有真实路径的附件是占位/不可用记录，不展示
-            val files = post.attachments.filter { !it.isImage && (it.filename.isNotBlank() || it.attachment.isNotBlank()) }
-            for (f in files) AttachmentRow(f, onDownload = { onDownload(f) }, onImport = { onImport(f) }, onOpen = { uri.openUri(Api.BASE + "forum.php?mod=attachment&aid=" + f.aid) })
+            val files = post.attachments.filter { !it.isImage && (it.filename.isNotBlank() || it.path.isNotBlank()) }
+            for (f in files) AttachmentRow(f, onDownload = { onDownload(f) }, onImport = { onImport(f) }, onOpen = { uri.openUri(f.url) })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onReply) {
@@ -502,7 +547,7 @@ private fun stripHtmlLocal(s: String): String = runCatching {
 }.getOrDefault(s)
 
 @Composable
-private fun AttachmentRow(a: Attachment, onDownload: () -> Unit, onImport: () -> Unit, onOpen: () -> Unit) {
+private fun AttachmentRow(a: AttachmentRef, onDownload: () -> Unit, onImport: () -> Unit, onOpen: () -> Unit) {
     OutlinedCard(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -510,9 +555,8 @@ private fun AttachmentRow(a: Attachment, onDownload: () -> Unit, onImport: () ->
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.filename, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val price = a.price.toIntSafe()
                     Text(
-                        a.attachsize + (if (price > 0) " · 售价 $price" else "") + " · 下载 ${a.downloads}",
+                        a.sizeText + (if (a.price > 0) " · 售价 ${a.price}" else "") + " · 下载 ${a.downloads}",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

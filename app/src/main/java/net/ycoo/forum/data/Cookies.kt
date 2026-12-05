@@ -6,6 +6,7 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import net.ycoo.forum.data.remote.discuz.MirrorRegistry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -56,17 +57,14 @@ class PersistentCookieJar(context: Context) : CookieJar {
             store.values.removeAll { it.expiresAt <= now }
             // 镜像线路共用同一后端会话：对这些域名一律下发同一批 Cookie，切线路不掉登录
             val host = url.host.lowercase()
-            if (host in MIRROR_HOSTS) return store.values.toList()
+            if (MirrorRegistry.isMirrorHost(host)) return store.values.toList()
             return store.values.filter { it.matches(url) }
         }
     }
 
     companion object {
-        /** 发布页 https://pr.srcmom.com/ 列出的全部镜像域名（同一后端）。 */
-        val MIRROR_HOSTS = setOf(
-            "ycoo.net", "www.ycoo.net", "src.top", "pc.sysbbs.com",
-            "m.sysbbs.com", "srcbbs.com", "ycoo-tool.com",
-        )
+        /** 需要共享 Cookie 的全部镜像域名——由线路清单派生，不再手抄。 */
+        val MIRROR_HOSTS: Set<String> get() = MirrorRegistry.cookieHosts
     }
 
     private fun persist() {
