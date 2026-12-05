@@ -408,7 +408,9 @@ private fun PostItem(
         }
         Spacer(Modifier.height(10.dp))
         val msg = post.message
-        if (msg.startsWith("付费主题")) {
+        // 付费主题未解锁时，服务端返回的只是占位记录（附件为空壳/文件名空），不渲染附件与图片，避免误导
+        val locked = msg.startsWith("付费主题")
+        if (locked) {
             Row(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
@@ -440,15 +442,18 @@ private fun PostItem(
                 }
             }
         }
-        // 正文未引用的图片（imagelist 中且不在 message 里）追加到正文后（API.md §2.12）
-        val byAid = post.attachments.associateBy { it.aid }
-        val extraImgs = post.imagelist.mapNotNull { byAid[it] }.filter { !msg.contains(it.attachment) }
-        for (img in extraImgs) AsyncImage(
-            model = img.fullUrl, contentDescription = img.filename, contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { onImage(img.fullUrl) },
-        )
-        val files = post.attachments.filter { !it.isImage }
-        for (f in files) AttachmentRow(f, onDownload = { onDownload(f) }, onImport = { onImport(f) }, onOpen = { uri.openUri(Api.BASE + "forum.php?mod=attachment&aid=" + f.aid) })
+        if (!locked) {
+            // 正文未引用的图片（imagelist 中且不在 message 里）追加到正文后（API.md §2.12）
+            val byAid = post.attachments.associateBy { it.aid }
+            val extraImgs = post.imagelist.mapNotNull { byAid[it] }.filter { !msg.contains(it.attachment) }
+            for (img in extraImgs) AsyncImage(
+                model = img.fullUrl, contentDescription = img.filename, contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { onImage(img.fullUrl) },
+            )
+            // 名称为空或没有真实路径的附件是占位/不可用记录，不展示
+            val files = post.attachments.filter { !it.isImage && (it.filename.isNotBlank() || it.attachment.isNotBlank()) }
+            for (f in files) AttachmentRow(f, onDownload = { onDownload(f) }, onImport = { onImport(f) }, onOpen = { uri.openUri(Api.BASE + "forum.php?mod=attachment&aid=" + f.aid) })
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onReply) {
                 Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("回复")
