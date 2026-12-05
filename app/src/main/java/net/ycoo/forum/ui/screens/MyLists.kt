@@ -144,11 +144,15 @@ fun MyListScreen(
     LaunchedEffect(kind) { vm.start(kind) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.toast) {
-        // 先取出并清空，再挂起展示：否则离开页面时协程被取消，toast 不会被清掉，
-        // 回到该页面会重复弹同一条提示。
+        // 展示结束后（或协程被取消时）再清空。
+        // 不能先清空：Key 变成 null 会立刻取消本协程，提示就永远显示不出来。
         val msg = vm.toast ?: return@LaunchedEffect
-        vm.toast = null
-        snack.showSnackbar(msg)
+        try {
+            snack.showSnackbar(msg)
+        } finally {
+            // 期间若有新提示覆盖，不要误清掉新的那条
+            if (vm.toast == msg) vm.toast = null
+        }
     }
     Scaffold(snackbarHost = { YcooSnackbarHost(snack) }, topBar = { BackBar(nav, myTitles[kind] ?: "") }) { pad ->
         MyListBody(nav, vm, Modifier.padding(pad))
