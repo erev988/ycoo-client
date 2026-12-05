@@ -41,6 +41,11 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import net.ycoo.forum.ui.components.SkeletonBox
+import net.ycoo.forum.ui.components.shimmerBrush
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 
 /** 加载状态 */
 sealed interface Load<out T> {
@@ -120,7 +125,11 @@ fun ListFooter(loading: Boolean, end: Boolean, error: String?, onRetry: () -> Un
     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
         when {
             error != null -> TextButton(onClick = onRetry) { Text("加载失败：$error，点此重试") }
-            loading -> CircularProgressIndicator(Modifier.size(24.dp))
+            loading -> SkeletonBox(
+                Modifier.width(96.dp).height(10.dp),
+                shimmerBrush(),
+                RoundedCornerShape(5.dp),
+            )
             end -> Text("没有更多了", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }

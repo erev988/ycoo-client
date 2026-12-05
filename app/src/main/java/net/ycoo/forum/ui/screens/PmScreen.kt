@@ -57,6 +57,7 @@ import net.ycoo.forum.domain.identity.AccountRepository
 import net.ycoo.forum.domain.library.MyContentRepository
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.relTime
+import net.ycoo.forum.ui.components.SkeletonRows
 
 class PmVm(
     private val content: MyContentRepository,
@@ -123,7 +124,7 @@ fun PmScreen(
     ) { pad ->
         Box(Modifier.padding(pad)) {
             when (val s = vm.state) {
-                Load.Loading -> LoadingBox()
+                Load.Loading -> SkeletonRows(8)
                 is Load.Err -> ErrorBox(s.message, onRetry = { vm.load(uid) })
                 is Load.Ok -> if (s.data.isEmpty()) EmptyBox("还没有消息") else LazyColumn(
                     Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),

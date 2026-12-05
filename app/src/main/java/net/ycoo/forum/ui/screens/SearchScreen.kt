@@ -62,6 +62,7 @@ import net.ycoo.forum.ui.OnNearEnd
 import net.ycoo.forum.ui.Placeholder
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.friendly
+import net.ycoo.forum.ui.components.SkeletonThreadList
 
 /** xunsearch 搜索：结果分页（去重按 tid+pid） */
 class SearchVm(private val repo: DiscoveryRepository) : ViewModel() {
@@ -134,7 +135,7 @@ fun SearchScreen(nav: NavController, vm: SearchVm = androidx.lifecycle.viewmodel
         LazyColumn(Modifier.padding(pad).fillMaxSize(), state = rememberLazyListState().also { it.OnNearEnd { vm.loadMore() } }) {
             if (vm.searched && vm.total.isNotEmpty()) item { Text("约 ${vm.total} 条结果", Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             when {
-                vm.loading && vm.hits.isEmpty() -> item { LoadingBox(Modifier.fillMaxWidth().height(200.dp)) }
+                vm.loading && vm.hits.isEmpty() -> item { SkeletonThreadList(3, showImages = false) }
                 vm.error != null && vm.hits.isEmpty() -> item { ErrorBox(vm.error!!, onRetry = { vm.search(text) }) }
                 !vm.searched -> item { Placeholder("输入关键词搜索帖子", Modifier.fillMaxWidth().height(240.dp)) }
                 vm.hits.isEmpty() -> item { EmptyBox("没有找到相关帖子") }

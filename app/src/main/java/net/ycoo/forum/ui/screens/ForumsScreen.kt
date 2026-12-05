@@ -57,6 +57,7 @@ import net.ycoo.forum.ui.Load
 import net.ycoo.forum.ui.LoadingBox
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.countText
+import net.ycoo.forum.ui.components.SkeletonRows
 
 class ForumsVm(private val repo: ForumRepository) : ViewModel() {
     var state by mutableStateOf<Load<ForumIndexView>>(Load.Loading); private set
@@ -91,7 +92,7 @@ fun ForumsScreen(
     ) { pad ->
         Box(Modifier.padding(pad)) {
             when (val s = vm.state) {
-                Load.Loading -> LoadingBox()
+                Load.Loading -> SkeletonRows(9, leadingCircle = false)
                 is Load.Err -> ErrorBox(s.message, onRetry = { vm.load() })
                 is Load.Ok -> PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.load(true) }) {
                     LazyColumn(

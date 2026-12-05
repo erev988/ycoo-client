@@ -89,6 +89,7 @@ import net.ycoo.forum.ui.decodeHtmlEntities
 import net.ycoo.forum.ui.friendly
 import net.ycoo.forum.ui.paged
 import net.ycoo.forum.ui.relTime
+import net.ycoo.forum.ui.components.SkeletonThreadList
 
 sealed interface MyRow {
     val key: String
@@ -152,7 +153,7 @@ fun MyListBody(nav: NavController, vm: MyListVm, modifier: Modifier = Modifier) 
     val p = vm.list
     Box(modifier) {
         when {
-            !p.loadedOnce -> LoadingBox()
+            !p.loadedOnce -> SkeletonThreadList(4)
             p.firstError != null && p.items.isEmpty() -> ErrorBox(p.firstError!!, onRetry = { p.refresh() })
             else -> PullToRefreshBox(isRefreshing = p.refreshing, onRefresh = { p.refresh() }) {
                 val state = rememberLazyListState()

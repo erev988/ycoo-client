@@ -81,12 +81,40 @@ import net.ycoo.forum.data.stripHtml
 import net.ycoo.forum.ui.Avatar
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.friendly
+import androidx.compose.material.icons.filled.SystemUpdate
+import net.ycoo.forum.domain.library.UpdateChecker
+import net.ycoo.forum.core.model.isNewerVersion
+import net.ycoo.forum.core.model.UpdateInfo
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.heightIn
 
-class MineVm(private val account: AccountRepository) : ViewModel() {
+class MineVm(
+    private val account: AccountRepository,
+    private val updates: UpdateChecker,
+) : ViewModel() {
     var space by mutableStateOf<ProfileView?>(null); private set
     var perm by mutableStateOf<PermView?>(null); private set
     var loading by mutableStateOf(false); private set
     var toast by mutableStateOf<String?>(null)
+
+    /** 检查更新状态 */
+    var update by mutableStateOf<UpdateState>(UpdateState.Idle); private set
+
+    fun checkUpdate(current: String) {
+        if (update is UpdateState.Checking) return
+        update = UpdateState.Checking
+        viewModelScope.launch {
+            runCatching { updates.latest() }.fold(
+                { info ->
+                    update = if (isNewerVersion(info.version, current)) UpdateState.Available(info)
+                    else { toast = "已是最新版本 v$current"; UpdateState.Idle }
+                },
+                { e -> update = UpdateState.Idle; toast = e.friendly() },
+            )
+        }
+    }
+
+    fun dismissUpdate() { update = UpdateState.Idle }
 
     fun load() {
         viewModelScope.launch {
@@ -103,6 +131,13 @@ class MineVm(private val account: AccountRepository) : ViewModel() {
         runCatching { account.logout() }
         space = null; perm = null
     }
+}
+
+/** 检查更新对话框状态 */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data class Available(val info: UpdateInfo) : UpdateState
 }
 
 private val mineEntries = listOf(
@@ -127,8 +162,14 @@ private val toolEntries = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.accountRepository) }) {
+fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.accountRepository, AppContainer.updateChecker) }) {
     val session by Session.state.collectAsState()
+    val ctx = LocalContext.current
+    val appVersion = remember {
+        runCatching {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "0" }
+    }
     LaunchedEffect(session.uid) { vm.load() }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.toast) { vm.toast?.let { snack.showSnackbar(it); vm.toast = null } }
@@ -209,6 +250,7 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.
             SectionHeader("更多", modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 4.dp))
             MenuGroup {
                 MenuRow(Icons.Default.Palette, "外观（配色 / 深色）") { nav.navigate("theme") }
+                MenuRow(Icons.Default.SystemUpdate, "检查更新", trailing = "v$appVersion") { vm.checkUpdate(appVersion) }
                 webEntries.forEach { e ->
                     MenuRow(e.first, e.second) { nav.navigate(Routes.more(e.third)) }
                 }
@@ -230,6 +272,39 @@ fun MineScreen(nav: NavController, vm: MineVm = viewModel { MineVm(AppContainer.
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("取消") } },
         )
     }
+
+    when (val u = vm.update) {
+        is UpdateState.Checking -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text("检查更新") },
+            text = { Text("正在获取最新版本…") },
+            confirmButton = {},
+        )
+        is UpdateState.Available -> {
+            val info = u.info
+            AlertDialog(
+                onDismissRequest = { vm.dismissUpdate() },
+                title = { Text("发现新版本 ${info.tag}") },
+                text = {
+                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                        Text("当前版本 v$appVersion", style = MaterialTheme.typography.labelMedium, color = LocalYcooExtra.current.faint)
+                        if (info.notes.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(info.notes.take(1200), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        vm.dismissUpdate()
+                        nav.navigate(Routes.web(info.pageUrl, "检查更新"))
+                    }) { Text("去下载") }
+                },
+                dismissButton = { TextButton(onClick = { vm.dismissUpdate() }) { Text("稍后") } },
+            )
+        }
+        else -> Unit
+    }
 }
 
 @Composable
@@ -247,6 +322,7 @@ private fun MenuRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     danger: Boolean = false,
+    trailing: String? = null,
     onClick: () -> Unit,
 ) {
     val extra = LocalYcooExtra.current
@@ -258,6 +334,10 @@ private fun MenuRow(
         Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = tint, modifier = Modifier.weight(1f))
+        if (!trailing.isNullOrBlank()) {
+            Text(trailing, style = MaterialTheme.typography.labelMedium, color = extra.faint)
+            Spacer(Modifier.width(6.dp))
+        }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = extra.faint, modifier = Modifier.size(18.dp))
     }
 }
