@@ -79,6 +79,8 @@ import net.ycoo.forum.ui.relTime
 import net.ycoo.forum.ui.theme.LocalYcooExtra
 import net.ycoo.forum.ui.components.SkeletonGuideList
 import net.ycoo.forum.ui.components.SkeletonRankCard
+import androidx.compose.runtime.collectAsState
+import net.ycoo.forum.data.Api
 
 class HomeVm(
     private val repo: DiscoveryRepository,
@@ -308,7 +310,8 @@ private fun HeroHeader(nav: NavController, onLines: () -> Unit) {
 @Composable
 private fun LinePill(onClick: () -> Unit) {
     val extra = LocalYcooExtra.current
-    val cur = Mirrors.all.firstOrNull { it.isCurrent }?.name ?: "线路"
+    val base by Api.baseFlow.collectAsState()
+    val cur = Mirrors.all.firstOrNull { it.url.trimEnd('/') == base.trimEnd('/') }?.name ?: "线路"
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
