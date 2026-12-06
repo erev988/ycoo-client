@@ -38,6 +38,7 @@ import net.ycoo.forum.data.Api
 import net.ycoo.forum.data.MirrorLine
 import net.ycoo.forum.data.Mirrors
 import net.ycoo.forum.ui.theme.LocalYcooExtra
+import androidx.compose.runtime.collectAsState
 
 /**
  * 线路切换面板：列出全部镜像域名，进入时并行探测可用性与延迟，
@@ -46,6 +47,7 @@ import net.ycoo.forum.ui.theme.LocalYcooExtra
 @Composable
 fun LineSwitcherSheet(onDismiss: () -> Unit, onSwitched: (MirrorLine) -> Unit) {
     val extra = LocalYcooExtra.current
+    val base by Api.baseFlow.collectAsState()
     var results by remember { mutableStateOf<Map<String, Long?>>(emptyMap()) }
     var probing by remember { mutableStateOf(true) }
 
@@ -70,7 +72,7 @@ fun LineSwitcherSheet(onDismiss: () -> Unit, onSwitched: (MirrorLine) -> Unit) {
                 val reached = line.url in results
                 val latency = results[line.url]
                 val checking = probing && !reached
-                val current = line.isCurrent
+                val current = line.url.trimEnd('/') == base.trimEnd('/')
 
                 Row(
                     Modifier.fillMaxWidth()

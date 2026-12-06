@@ -2,6 +2,8 @@ package net.ycoo.forum.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -21,9 +23,14 @@ object Api {
     const val DEFAULT_BASE = "https://ycoo.net/"
 
     /** 当前站点域名。运行期可切换镜像线路（同一后端，共享登录会话）。 */
-    @Volatile
-    var BASE = DEFAULT_BASE
-        private set
+    private val _base = MutableStateFlow(DEFAULT_BASE)
+
+    /** 当前线路，UI 可观察：切换后线路名会自动刷新。 */
+    val baseFlow: StateFlow<String> = _base
+
+    var BASE: String
+        get() = _base.value
+        private set(value) { _base.value = value }
 
     const val UA = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36 YcooClient/0.1"
 
