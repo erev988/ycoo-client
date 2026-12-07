@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.ycoo.forum.ui.theme.LocalYcooExtra
+import androidx.compose.runtime.setValue
 
 /**
  * 设计系统主卡片：大圆角、暖色分层、细描边、可点。
@@ -174,6 +175,8 @@ fun CapsuleNavigationBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** 300ms 内点同一个 tab 的第二次点击（用于「双击首页回到顶部」）。 */
+    onDoubleSelect: (Int) -> Unit = {},
 ) {
     val extra = LocalYcooExtra.current
     Surface(
@@ -200,10 +203,20 @@ fun CapsuleNavigationBar(
                     label = "navfg",
                 )
                 val interaction = remember { MutableInteractionSource() }
+                var lastClick by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
                 Row(
                     modifier = Modifier
                         .background(bg, RoundedCornerShape(50))
-                        .clickable(interactionSource = interaction, indication = null) { onSelect(i) }
+                        .clickable(interactionSource = interaction, indication = null) {
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (now - lastClick <= 300) {
+                                lastClick = 0L
+                                onDoubleSelect(i)
+                            } else {
+                                lastClick = now
+                            }
+                            onSelect(i)
+                        }
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

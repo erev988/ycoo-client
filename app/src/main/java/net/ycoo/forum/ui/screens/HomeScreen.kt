@@ -81,6 +81,8 @@ import net.ycoo.forum.ui.components.SkeletonGuideList
 import net.ycoo.forum.ui.components.SkeletonRankCard
 import androidx.compose.runtime.collectAsState
 import net.ycoo.forum.data.Api
+import net.ycoo.forum.ui.HomeScrollBus
+import androidx.compose.runtime.LaunchedEffect
 
 class HomeVm(
     private val repo: DiscoveryRepository,
@@ -143,6 +145,20 @@ fun HomeScreen(
     var showLines by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    // 双击底部「首页」→ 列表回到顶部
+    val scrollReq by HomeScrollBus.requests.collectAsState()
+    // 记录已处理过的请求：切回首页时不因历史请求而误回顶
+    var handledReq by remember { androidx.compose.runtime.mutableIntStateOf(scrollReq) }
+    LaunchedEffect(scrollReq) {
+        if (scrollReq != handledReq) {
+            handledReq = scrollReq
+            state.animateScrollToItem(0)
+        }
+    }
+
+    // 顶栏固定，不随列表滚动
+    Column(Modifier.fillMaxSize().background(extra.background).statusBarsPadding()) {
+    HeroHeader(nav, onLines = { showLines = true })
     PullToRefreshBox(
         isRefreshing = p.refreshing,
         onRefresh = { vm.refreshAll() },
@@ -150,10 +166,9 @@ fun HomeScreen(
     ) {
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxSize().background(extra.background).statusBarsPadding(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
-        item(key = "hero") { HeroHeader(nav, onLines = { showLines = true }) }
 
         // 排行榜：竖排列表，最多 10 条，只取标题
         val hotState = vm.hot
@@ -202,6 +217,7 @@ fun HomeScreen(
                 item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
             }
         }
+    }
     }
     }
 
