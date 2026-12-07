@@ -206,6 +206,9 @@ fun AppRoot() {
                                 restoreState = true
                             }
                         },
+                        onDoubleSelect = { i ->
+                            if (Tab.entries[i] == Tab.Home) HomeScrollBus.requestTop()
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
