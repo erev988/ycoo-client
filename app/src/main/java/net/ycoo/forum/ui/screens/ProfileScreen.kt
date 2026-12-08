@@ -77,6 +77,7 @@ import net.ycoo.forum.ui.components.SkeletonThreadList
 import androidx.compose.foundation.layout.Box
 import net.ycoo.forum.ui.components.YcooSnackbarHost
 import net.ycoo.forum.core.model.UserThreadView
+import androidx.compose.runtime.saveable.rememberSaveable
 
 /** 用户帖子（按作者搜索）分页 */
 class UserPostsVm(private val discovery: DiscoveryRepository) : ViewModel() {
@@ -93,35 +94,55 @@ class UserPostsVm(private val discovery: DiscoveryRepository) : ViewModel() {
     }
 }
 
+/**
+ * 资料页数据放在 ViewModel 里：从帖子等二级页返回时页面会重组，
+ * 若状态存在 composable 中会被重置成「加载中」并重新请求，出现骨架屏闪烁。
+ */
+class ProfileVm(private val account: AccountRepository) : ViewModel() {
+    var space by mutableStateOf<ProfileView?>(null); private set
+    var error by mutableStateOf<String?>(null); private set
+    var loading by mutableStateOf(false); private set
+    private var loadedKey: String? = null
+
+    /** force=true 用于「重试」；否则同一 uid 已有数据就直接复用。 */
+    fun load(uid: String, force: Boolean = false) {
+        val key = uid.ifBlank { "self" }
+        if (!force && loadedKey == key && space != null) return
+        loading = true
+        error = null
+        viewModelScope.launch {
+            runCatching { account.profile(uid.ifBlank { null }) }
+                .onSuccess { space = it; loadedKey = key }
+                .onFailure { error = it.friendly() }
+            loading = false
+        }
+    }
+}
+
 @Composable
 fun ProfileScreen(
     nav: NavController,
     uid: String,
-    account: AccountRepository = AppContainer.accountRepository,
+    vm: ProfileVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "profile_$uid") {
+        ProfileVm(AppContainer.accountRepository)
+    },
     interaction: InteractionRepository = AppContainer.interactionRepository,
 ) {
-    var space by remember(uid) { mutableStateOf<ProfileView?>(null) }
-    var error by remember(uid) { mutableStateOf<String?>(null) }
-    var loading by remember(uid) { mutableStateOf(true) }
-    var reload by remember { mutableStateOf(0) }
-    var tab by remember { mutableIntStateOf(0) }
+    val space = vm.space
+    val error = vm.error
+    val loading = vm.loading
+    var tab by rememberSaveable(uid) { mutableIntStateOf(0) }
     val session by Session.state.collectAsState()
     val extra = LocalYcooExtra.current
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(uid, reload) {
-        loading = true; error = null
-        runCatching { account.profile(uid.ifBlank { null }) }
-            .onSuccess { space = it }
-            .onFailure { error = it.friendly() }
-        loading = false
-    }
+    LaunchedEffect(uid) { vm.load(uid) }
 
     Scaffold(containerColor = extra.background, snackbarHost = { YcooSnackbarHost(snack) }, topBar = { BackBar(nav, "用户资料") }) { pad ->
         when {
             loading -> Box(Modifier.padding(pad).fillMaxSize()) { SkeletonRows(6) }
-            error != null -> ErrorBox(error!!, onRetry = { reload++ }, modifier = Modifier.padding(pad))
+            error != null -> ErrorBox(error!!, onRetry = { vm.load(uid, force = true) }, modifier = Modifier.padding(pad))
             space != null -> {
                 val s = space!!
                 Column(Modifier.padding(pad).fillMaxSize()) {

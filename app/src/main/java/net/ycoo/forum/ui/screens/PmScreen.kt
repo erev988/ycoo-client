@@ -69,7 +69,13 @@ class PmVm(
     var toast by mutableStateOf<String?>(null)
     var canSend by mutableStateOf(true); private set
 
-    fun load(uid: String) {
+    private var loadedUid: String? = null
+
+    /** 同一会话已加载成功时不重复请求；返回该页不会闪加载态。 */
+    fun load(uid: String, force: Boolean = false) {
+        if (!force && loadedUid == uid && state is Load.Ok) return
+        loadedUid = uid
+        if (state !is Load.Ok) state = Load.Loading
         viewModelScope.launch {
             state = runCatching { content.messageThread(uid) }.fold({ Load.Ok(it) }, { Load.Err(it.friendly()) })
             // 发私信权限看 group.allowsendpm（API.md §2.12）
@@ -136,7 +142,7 @@ fun PmScreen(
         Box(Modifier.padding(pad)) {
             when (val s = vm.state) {
                 Load.Loading -> SkeletonRows(8)
-                is Load.Err -> ErrorBox(s.message, onRetry = { vm.load(uid) })
+                is Load.Err -> ErrorBox(s.message, onRetry = { vm.load(uid, force = true) })
                 is Load.Ok -> if (s.data.isEmpty()) EmptyBox("还没有消息") else LazyColumn(
                     Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
