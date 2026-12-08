@@ -18,6 +18,7 @@ class UserThreadScraperTest {
                 <div class="mmlist_li_box cl">
                   <h2><a href="thread-179900-1-1.html">我发的主题标题</a></h2>
                   <div class="list_body cl">主题摘要内容</div>
+                  <div class="comiis_pyqlist_img"><img src="./data/attachment/image/1.jpg"></div>
                 </div>
                 <div class="comiis_xznalist_bk cl">
                   <a href="forum-49-1.html" class="bg_g f_0"><i class="comiis_font">&#xe6df;</i>主题专区</a>
@@ -34,6 +35,7 @@ class UserThreadScraperTest {
         assertEquals("主题摘要内容", list[0].summary)
         assertEquals("主题专区", list[0].forum)
         assertEquals("3 小时前", list[0].time)
+        assertEquals(listOf("https://src.top/data/attachment/image/1.jpg"), list[0].images)
     }
 
     @Test

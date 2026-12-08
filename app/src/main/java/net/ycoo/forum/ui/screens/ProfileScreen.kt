@@ -78,6 +78,8 @@ import androidx.compose.foundation.layout.Box
 import net.ycoo.forum.ui.components.YcooSnackbarHost
 import net.ycoo.forum.core.model.UserThreadView
 import androidx.compose.runtime.saveable.rememberSaveable
+import net.ycoo.forum.ui.ThreadImageRow
+import androidx.compose.material.icons.filled.StarBorder
 
 /** 用户帖子（按作者搜索）分页 */
 class UserPostsVm(private val discovery: DiscoveryRepository) : ViewModel() {
@@ -102,19 +104,39 @@ class ProfileVm(private val account: AccountRepository) : ViewModel() {
     var space by mutableStateOf<ProfileView?>(null); private set
     var error by mutableStateOf<String?>(null); private set
     var loading by mutableStateOf(false); private set
+    /** 是否已收听；null = 尚未确定 / 站点不支持 */
+    var following by mutableStateOf<Boolean?>(null); private set
     private var loadedKey: String? = null
 
     /** force=true 用于「重试」；否则同一 uid 已有数据就直接复用。 */
     fun load(uid: String, force: Boolean = false) {
         val key = uid.ifBlank { "self" }
         if (!force && loadedKey == key && space != null) return
+        if (loadedKey != key) following = null
         loading = true
         error = null
         viewModelScope.launch {
             runCatching { account.profile(uid.ifBlank { null }) }
                 .onSuccess { space = it; loadedKey = key }
                 .onFailure { error = it.friendly() }
+            if (uid.isNotBlank()) {
+                following = runCatching { account.isFollowing(uid) }.getOrNull()
+            }
             loading = false
+        }
+    }
+
+    /** 关注/取关后重新确认状态，并同步粉丝数。 */
+    fun refreshFollowing(uid: String) {
+        viewModelScope.launch {
+            val now = runCatching { account.isFollowing(uid) }.getOrNull() ?: return@launch
+            val was = following
+            following = now
+            if (was != null && was != now) {
+                space = space?.let { s ->
+                    s.copy(followers = (s.followers + if (now) 1 else -1).coerceAtLeast(0))
+                }
+            }
         }
     }
 }
@@ -162,7 +184,18 @@ fun ProfileScreen(
                         if (session.loggedIn && session.uid != s.uid.value) {
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ActionBtn(Icons.Default.Star, "关注", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(actionText(interaction.follow(s.uid))) } }
+                                val followingNow = vm.following == true
+                                ActionBtn(
+                                    if (followingNow) Icons.Default.Star else Icons.Default.StarBorder,
+                                    if (followingNow) "已收听" else "关注",
+                                    Modifier.weight(1f),
+                                ) {
+                                    scope.launch {
+                                        val r = interaction.follow(s.uid)
+                                        snack.showSnackbar(actionText(r))
+                                        vm.refreshFollowing(s.uid.value)
+                                    }
+                                }
                                 ActionBtn(Icons.Default.PersonAdd, "加好友", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(actionText(interaction.addFriend(s.uid))) } }
                                 ActionBtn(Icons.Default.Block, "拉黑", Modifier.weight(1f)) { scope.launch { snack.showSnackbar(actionText(interaction.block(s.uid))) } }
                             }
@@ -251,18 +284,13 @@ private fun UserPosts(nav: NavController, vm: UserPostsVm, modifier: Modifier = 
         p.items.isEmpty() -> EmptyBox("还没有发表过帖子", modifier)
         else -> LazyColumn(state = state, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(p.items, key = { it.tid.value }) { h ->
-                AppCard(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                UserContentCard(
+                    title = h.title,
+                    summary = h.summary,
+                    meta = listOf(h.forum, h.time).filter { it.isNotBlank() }.joinToString(" · "),
+                    images = h.images,
                     onClick = { nav.navigate(Routes.thread(h.tid.value)) },
-                ) {
-                    Text(h.title.ifBlank { "(无标题)" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (h.summary.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(h.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(listOf(h.forum, h.time).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
-                }
+                )
             }
             item { net.ycoo.forum.ui.ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
         }
@@ -280,17 +308,13 @@ private fun UserReplies(nav: NavController, vm: UserRepliesVm, modifier: Modifie
         p.items.isEmpty() -> EmptyBox("还没有回复过帖子", modifier)
         else -> LazyColumn(state = state, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(p.items, key = { it.tid.value + it.time + it.title }) { r ->
-                AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), onClick = { nav.navigate(Routes.thread(r.tid.value)) }) {
-                    Text(r.title.ifBlank { "(无标题)" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (r.summary.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(r.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (r.time.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(r.time, style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
-                    }
-                }
+                UserContentCard(
+                    title = r.title,
+                    summary = r.summary,
+                    meta = r.time,
+                    images = r.images,
+                    onClick = { nav.navigate(Routes.thread(r.tid.value)) },
+                )
             }
             item { net.ycoo.forum.ui.ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
         }
@@ -302,4 +326,49 @@ private fun actionText(r: ActionResult): String = when (r) {
     is ActionResult.Done -> r.message.ifBlank { "已提交" }
     is ActionResult.AlreadyDone -> r.message
     is ActionResult.NotAvailable -> r.message
+}
+
+/**
+ * 空间「帖子 / 回复」卡片：对齐首页信息流样式（标题 → 摘要 → 图片 → 元信息）。
+ * 已经在对方空间里，所以不再重复显示作者。
+ */
+@Composable
+private fun UserContentCard(
+    title: String,
+    summary: String,
+    meta: String,
+    images: List<String>,
+    onClick: () -> Unit,
+) {
+    val extra = LocalYcooExtra.current
+    AppCard(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        onClick = onClick,
+    ) {
+        Text(
+            title.ifBlank { "(无标题)" },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (summary.isNotBlank()) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (images.isNotEmpty()) {
+            Spacer(Modifier.height(9.dp))
+            ThreadImageRow(images)
+        }
+        if (meta.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(meta, style = MaterialTheme.typography.labelSmall, color = extra.faint)
+        }
+    }
 }
