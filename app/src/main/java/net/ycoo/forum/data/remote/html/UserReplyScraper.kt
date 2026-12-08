@@ -18,6 +18,8 @@ object UserReplyScraper {
                 title = title,
                 summary = box.selectFirst("a.f_b")?.text()?.replace(PUA, "")?.trim().orEmpty(),
                 time = box.selectFirst(".f_d")?.text()?.trim().orEmpty(),
+                images = box.select("img[src*=data/attachment]").mapNotNull { it.attr("src").takeIf { u -> u.isNotBlank() } }
+                    .map { absUrl(base, it) }.distinct().take(3),
             )
         }
     }

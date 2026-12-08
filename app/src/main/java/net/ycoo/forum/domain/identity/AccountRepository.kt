@@ -18,4 +18,11 @@ interface AccountRepository {
 
     /** 当前用户组权限。 */
     suspend fun perm(): PermView
+
+    /**
+     * 是否已收听（关注）该用户。
+     * 移动接口不返回该状态，只能解析资料页里的 `ac=follow&op=add|del` 链接。
+     * 站点不支持关注时返回 null。
+     */
+    suspend fun isFollowing(uid: String): Boolean?
 }

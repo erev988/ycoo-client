@@ -63,6 +63,14 @@ class AccountRepositoryImpl(
         return mapper.profile(dto)
     }
 
+    override suspend fun isFollowing(uid: String): Boolean? {
+        val html = client.getText("home.php?mod=space&uid=$uid&do=profile&mobile=2")
+        val link = Regex("href=\"([^\"]*ac=follow[^\"]*)\"", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.get(1)?.replace("&amp;", "&") ?: return null
+        // op=del 表示已经收听，点它是取消；op=add 表示还没收听
+        return link.contains("op=del")
+    }
+
     override suspend fun perm(): PermView {
         val env = client.mobile("forumindex")
         val dto = env.decode<GroupPermDto>("group") ?: GroupPermDto()

@@ -62,6 +62,7 @@ data class UserReplyView(
     val title: String,
     val summary: String,
     val time: String,
+    val images: List<String> = emptyList(),
 )
 
 /** 用户自己发表的主题（空间「帖子」页）。 */
@@ -71,4 +72,5 @@ data class UserThreadView(
     val summary: String,
     val forum: String,
     val time: String,
+    val images: List<String> = emptyList(),
 )

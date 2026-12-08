@@ -28,6 +28,8 @@ object UserThreadScraper {
                     li.selectFirst(".comiis_xznalist_bk a[href*=forum-]")?.text().orEmpty(), "",
                 ).trim(),
                 time = li.selectFirst(".f_d")?.text()?.trim().orEmpty(),
+                images = box.select("img[src*=data/attachment]").mapNotNull { it.attr("src").takeIf { u -> u.isNotBlank() } }
+                    .map { absUrl(base, it) }.distinct().take(3),
             )
         }
     }
