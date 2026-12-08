@@ -63,3 +63,12 @@ data class UserReplyView(
     val summary: String,
     val time: String,
 )
+
+/** 用户自己发表的主题（空间「帖子」页）。 */
+data class UserThreadView(
+    val tid: Tid,
+    val title: String,
+    val summary: String,
+    val forum: String,
+    val time: String,
+)

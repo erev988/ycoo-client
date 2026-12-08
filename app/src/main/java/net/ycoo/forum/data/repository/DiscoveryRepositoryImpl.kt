@@ -11,12 +11,14 @@ import net.ycoo.forum.core.model.SearchResultView
 import net.ycoo.forum.core.model.Uid
 import net.ycoo.forum.core.model.Tid
 import net.ycoo.forum.core.model.UserReplyView
+import net.ycoo.forum.core.model.UserThreadView
 import net.ycoo.forum.data.remote.dto.ThreadItemDto
 import net.ycoo.forum.data.remote.discuz.DiscuzClient
 import net.ycoo.forum.data.remote.html.GuideScraper
 import net.ycoo.forum.data.remote.html.RankScraper
 import net.ycoo.forum.data.remote.html.SearchScraper
 import net.ycoo.forum.data.remote.html.UserReplyScraper
+import net.ycoo.forum.data.remote.html.UserThreadScraper
 import net.ycoo.forum.domain.content.BlockPolicy
 import net.ycoo.forum.domain.discovery.DiscoveryRepository
 
@@ -60,6 +62,13 @@ class DiscoveryRepositoryImpl(
     override suspend fun userReplies(uid: String, page: Int): List<UserReplyView> {
         val html = client.getText("home.php?mod=space&uid=$uid&do=thread&view=me&type=reply&mobile=2&page=$page")
         return UserReplyScraper.parse(html, client.base)
+    }
+
+    override suspend fun userThreads(uid: String, page: Int): List<UserThreadView> {
+        val html = client.getText("home.php?mod=space&uid=$uid&do=thread&view=me&type=thread&mobile=2&page=$page")
+        // 空间页只返回该 uid 自己发表的主题；仍按屏蔽词过滤
+        return UserThreadScraper.parse(html, client.base)
+            .filterNot { blockPolicy.blocks(it.title) }
     }
 
     /** 剥掉 inajax 的 <![CDATA[ ... ]]> 外壳。 */

@@ -76,19 +76,20 @@ import net.ycoo.forum.ui.components.SkeletonRows
 import net.ycoo.forum.ui.components.SkeletonThreadList
 import androidx.compose.foundation.layout.Box
 import net.ycoo.forum.ui.components.YcooSnackbarHost
+import net.ycoo.forum.core.model.UserThreadView
 
 /** 用户帖子（按作者搜索）分页 */
 class UserPostsVm(private val discovery: DiscoveryRepository) : ViewModel() {
-    var query by mutableStateOf(""); private set
-    val list = paged<SearchHitView>({ it.tid.value + "_" + it.pid.value }) { page ->
-        if (query.isBlank()) return@paged emptyList<SearchHitView>() to false
-        val r = discovery.search(query, page, "user")
-        r.hits to r.hits.isNotEmpty()
+    var uid = ""; private set
+    val list = paged<UserThreadView>({ it.tid.value }) { page ->
+        if (uid.isBlank()) return@paged emptyList<UserThreadView>() to false
+        val r = discovery.userThreads(uid, page)
+        r to r.isNotEmpty()
     }
-    fun start(username: String) {
-        if (query == username) return
-        query = username
-        if (username.isNotBlank()) list.refresh()
+    fun start(u: String) {
+        if (uid == u) return
+        uid = u
+        if (u.isNotBlank()) list.refresh()
     }
 }
 
@@ -167,7 +168,7 @@ fun ProfileScreen(
                         }
                     } else if (tab == 1) {
                         val vm: UserPostsVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "up${s.uid.value}") { UserPostsVm(AppContainer.discoveryRepository) }
-                        LaunchedEffect(s.uid) { vm.start(s.username) }
+                        LaunchedEffect(s.uid) { vm.start(s.uid.value) }
                         UserPosts(nav, vm, Modifier.weight(1f))
                     } else {
                         val rvm: UserRepliesVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "ur${s.uid.value}") { UserRepliesVm(AppContainer.discoveryRepository) }
@@ -228,7 +229,7 @@ private fun UserPosts(nav: NavController, vm: UserPostsVm, modifier: Modifier = 
         p.firstError != null && p.items.isEmpty() -> ErrorBox(p.firstError!!, onRetry = { p.refresh() }, modifier = modifier)
         p.items.isEmpty() -> EmptyBox("还没有发表过帖子", modifier)
         else -> LazyColumn(state = state, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(p.items, key = { it.tid.value + "_" + it.pid.value }) { h ->
+            items(p.items, key = { it.tid.value }) { h ->
                 AppCard(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     onClick = { nav.navigate(Routes.thread(h.tid.value)) },
@@ -239,7 +240,7 @@ private fun UserPosts(nav: NavController, vm: UserPostsVm, modifier: Modifier = 
                         Text(h.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(listOf(h.forum, h.date).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
+                    Text(listOf(h.forum, h.time).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = LocalYcooExtra.current.faint)
                 }
             }
             item { net.ycoo.forum.ui.ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
