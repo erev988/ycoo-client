@@ -5,6 +5,7 @@ import net.ycoo.forum.core.model.FeedSource
 import net.ycoo.forum.core.model.RankItemView
 import net.ycoo.forum.core.model.SearchResultView
 import net.ycoo.forum.core.model.UserReplyView
+import net.ycoo.forum.core.model.UserThreadView
 
 /**
  * 发现上下文端口：首页导读、榜单、搜索。
@@ -30,6 +31,9 @@ interface DiscoveryRepository {
      */
     suspend fun search(query: String, page: Int, kind: String = ""): SearchResultView
 
-    /** 他人回复列表。 */
+    /** 他人回复列表（空间「回复」页）。 */
     suspend fun userReplies(uid: String, page: Int): List<UserReplyView>
+
+    /** 他人发表的主题（空间「帖子」页）。 */
+    suspend fun userThreads(uid: String, page: Int): List<UserThreadView>
 }
