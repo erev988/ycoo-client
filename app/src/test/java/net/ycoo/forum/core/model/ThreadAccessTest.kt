@@ -131,4 +131,28 @@ class ThreadAccessTest {
         assertEquals(ThreadKind.Unknown, ThreadKind.of(99))
         assertEquals(ThreadAccess.Free(ThreadKind.Unknown), of(99, 20, null, "正文"))
     }
+
+    // ---- 悬赏结束状态（已解决）----
+
+    @Test
+    fun bounty_is_settled_only_when_price_turns_negative() {
+        // 实测 fid=106 全 19 帖：price<0 当且仅当网页标「悬赏已解决」，零例外
+        assertTrue(isBountySettled(special = 3, price = -15))
+        assertTrue(isBountySettled(special = 3, price = -50))
+        assertFalse(isBountySettled(special = 3, price = 10))
+        assertFalse(isBountySettled(special = 3, price = 0))
+    }
+
+    @Test
+    fun non_bounty_negative_price_is_not_settled() {
+        // price=-1 在普通主题里是内部标记，不是「已解决」
+        assertFalse(isBountySettled(special = 0, price = -1))
+        assertFalse(isBountySettled(special = 1, price = -10))
+    }
+
+    @Test
+    fun settled_bounty_stays_free() {
+        // 结束的悬赏与未结束的一样，都不该进付费墙
+        assertEquals(ThreadAccess.Free(ThreadKind.Bounty), of(3, -15, null, "网站链接：…"))
+    }
 }
