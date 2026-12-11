@@ -117,3 +117,13 @@ sealed interface ThreadAccess {
 /** 列表卡片用的粗判定：只知道 special / price，不知道正文与 netprice。 */
 fun threadMayBePaywalled(special: Int, price: Int): Boolean =
     ThreadKind.of(special).mayBePaywalled && price > 0
+
+/**
+ * 悬赏是否已结束（赏金已发放）。
+ *
+ * 实测结论：悬赏主题的 `price` 在发赏后变成负数（-6 到 -50），
+ * 与网页版「悬赏已解决」逐条对应，fid=106 全 19 帖零例外。
+ * 原始赏金要去 `special_reward.rewardprice` 取，那里不受结束状态影响。
+ */
+fun isBountySettled(special: Int, price: Int): Boolean =
+    ThreadKind.of(special) == ThreadKind.Bounty && price < 0

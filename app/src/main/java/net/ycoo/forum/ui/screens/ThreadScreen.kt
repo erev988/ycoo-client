@@ -77,6 +77,7 @@ import kotlinx.coroutines.launch
 import net.ycoo.forum.core.model.AttachmentRef
 import net.ycoo.forum.core.model.PostView
 import net.ycoo.forum.core.model.ThreadAccess
+import net.ycoo.forum.core.model.isBountySettled
 import net.ycoo.forum.core.model.ThreadInfoView
 import net.ycoo.forum.core.model.Tid
 import net.ycoo.forum.domain.content.ComposeRepository
@@ -447,13 +448,17 @@ private fun ThreadHeader(info: ThreadInfoView, reward: String?, access: ThreadAc
                 style = MaterialTheme.typography.labelMedium, color = extra.faint,
             )
         }
-        // 悬赏只显示赏金，付费只在 access 真判定为付费时显示——
-        // 旧代码用 price>0 && special==0 猜，悬赏帖（special=3）会走到 price>0，
-        // 与列表卡片的处理也不一致。
+        // 悬赏：rewardprice 里是**原始赏金**，已解决后依然保留（price 会变负数）。
+        // 付费只在 access 真判定为付费时显示——旧代码用 price>0 && special==0 猜，
+        // 悬赏帖（special=3）会走到 price>0，与列表卡片的处理也不一致。
         if (reward != null || access is ThreadAccess.Locked || access is ThreadAccess.Unlocked) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (reward != null) TagChip("悬赏 $reward")
+                if (reward != null) {
+                    // price<0 等价于悬赏已结束（赏金已发放），实测与网页「悬赏已解决」完全对应
+                    val solved = isBountySettled(info.special, info.price)
+                    TagChip(if (solved) "悬赏已解决 $reward" else "悬赏 $reward")
+                }
                 when (access) {
                     is ThreadAccess.Locked -> TagChip("付费主题 ${access.price} 星币")
                     is ThreadAccess.Unlocked -> TagChip("付费主题 ${access.price} 星币 · 已购买")

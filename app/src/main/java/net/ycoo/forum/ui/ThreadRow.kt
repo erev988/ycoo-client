@@ -33,6 +33,7 @@ import net.ycoo.forum.core.model.ThreadKind
 import net.ycoo.forum.core.model.ThreadSummary
 import net.ycoo.forum.core.model.Tid
 import net.ycoo.forum.core.model.Uid
+import net.ycoo.forum.core.model.isBountySettled
 import net.ycoo.forum.core.model.threadMayBePaywalled
 import net.ycoo.forum.ui.components.AppCard
 import net.ycoo.forum.ui.components.TagChip
@@ -108,7 +109,16 @@ fun ThreadCard(t: ThreadSummary, forumName: String? = null, onClick: () -> Unit)
             if (t.isTop) add("置顶")
             if (t.isDigest) add("精华")
             when (kind) {
-                ThreadKind.Bounty -> add(if (t.price > 0) "悬赏 ${t.price}" else "悬赏")
+                // 悬赏帖的 price 是赏金，**已解决的会变成负数**（赏金已发放）。
+                // 实测 fid=106 全 19 帖：price<0 当且仅当网页标「悬赏已解决」，零例外。
+                // 所以不能直接拿 price 当金额显示，负值时要标出状态。
+                ThreadKind.Bounty -> add(
+                    when {
+                        isBountySettled(t.special, t.price) -> "悬赏已解决"
+                        t.price > 0 -> "悬赏 ${t.price}"
+                        else -> "悬赏"
+                    },
+                )
                 ThreadKind.Poll -> add("投票")
                 ThreadKind.Activity -> add("活动")
                 ThreadKind.Goods -> add("商品")
