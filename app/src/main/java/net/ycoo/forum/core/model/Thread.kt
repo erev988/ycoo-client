@@ -58,4 +58,12 @@ data class ThreadPageView(
     /** 悬赏金额（仅 special==3 时由服务端给出） */
     val reward: String?,
     val access: ThreadAccess,
+    /**
+     * 悬赏最佳答案。仅第一页且帖子里真有最佳答案时非 null。
+     *
+     * 注意：接口返回的正文是明文，但站点对该答案单独收费，
+     * 所以 [BountyAnswer.unlocked] 为 false 时 UI **不得**渲染正文，
+     * 只能用 [BountyAnswer.visibleMessage]（此时为 null）。
+     */
+    val bestAnswer: BountyAnswer? = null,
 )

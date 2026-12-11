@@ -4,13 +4,16 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import net.ycoo.forum.core.model.BountyAnswer
 import net.ycoo.forum.core.model.Page
 import net.ycoo.forum.core.model.hasMorePages
+import net.ycoo.forum.core.model.Pid
 import net.ycoo.forum.core.model.PostView
 import net.ycoo.forum.core.model.ThreadAccess
 import net.ycoo.forum.core.model.ThreadInfoView
 import net.ycoo.forum.core.model.ThreadPageView
 import net.ycoo.forum.core.model.Tid
+import net.ycoo.forum.core.model.Uid
 import net.ycoo.forum.data.remote.discuz.DiscuzClient
 import net.ycoo.forum.data.remote.dto.ThreadInfoDto
 import net.ycoo.forum.data.remote.mapper.ThreadMapper
@@ -78,6 +81,23 @@ class ThreadRepositoryImpl(
         val reward = (env.vars["special_reward"] as? JsonObject)
             ?.get("rewardprice")?.let { (it as? JsonPrimitive)?.contentOrNull }
 
+        // 悬赏最佳答案：special_reward.bestpost 是对象（有答案）或空数组（无答案）。
+        // 它不在接口的任何付费标记字段里——站点对它单独收费，由 BountyAnswerRepository 判定。
+        val bestAnswer = (env.vars["special_reward"] as? JsonObject)
+            ?.get("bestpost") as? JsonObject
+        val best = bestAnswer?.takeIf { page == 1 }?.let { bp ->
+            val bpMessage = bp["message"]?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+            BountyAnswer(
+                pid = Pid(bp["pid"]?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()),
+                author = bp["author"]?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
+                authorId = Uid(bp["authorid"]?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()),
+                message = bpMessage,
+                // 价格与是否已支付由 UI 额外查网页得知；这里先保守当作不可见
+                price = 0,
+                unlocked = false,
+            )
+        }
+
         if (page == 1 && info.subject.isNotBlank()) history.record(tid, info.subject)
 
         return ThreadPageView(
@@ -85,6 +105,7 @@ class ThreadRepositoryImpl(
             posts = Page(posts, curPage, perPage, hasMore),
             reward = reward,
             access = access,
+            bestAnswer = best,
         )
     }
 }

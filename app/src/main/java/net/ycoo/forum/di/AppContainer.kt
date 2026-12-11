@@ -28,7 +28,9 @@ import net.ycoo.forum.data.repository.InteractionRepositoryImpl
 import net.ycoo.forum.data.repository.MyContentRepositoryImpl
 import net.ycoo.forum.data.repository.SignRepositoryImpl
 import net.ycoo.forum.data.repository.ThreadRepositoryImpl
+import net.ycoo.forum.data.repository.BountyAnswerRepositoryImpl
 import net.ycoo.forum.data.repository.UnlockRepositoryImpl
+import net.ycoo.forum.domain.commerce.BountyAnswerRepository
 import net.ycoo.forum.domain.commerce.UnlockRepository
 import net.ycoo.forum.domain.content.AttachmentRepository
 import net.ycoo.forum.domain.content.ComposeRepository
@@ -61,6 +63,7 @@ object AppContainer {
     private var _thread: ThreadRepository? = null
     private var _attachment: AttachmentRepository? = null
     private var _unlock: UnlockRepository? = null
+    private var _bountyAnswer: BountyAnswerRepository? = null
     private var _discovery: DiscoveryRepository? = null
     private var _account: AccountRepository? = null
     private var _interaction: InteractionRepository? = null
@@ -81,6 +84,7 @@ object AppContainer {
     val threadRepository: ThreadRepository get() = ready(_thread)
     val attachmentRepository: AttachmentRepository get() = ready(_attachment)
     val unlockRepository: UnlockRepository get() = ready(_unlock)
+    val bountyAnswerRepository: BountyAnswerRepository get() = ready(_bountyAnswer)
     val discoveryRepository: DiscoveryRepository get() = ready(_discovery)
     val accountRepository: AccountRepository get() = ready(_account)
     val interactionRepository: InteractionRepository get() = ready(_interaction)
@@ -137,6 +141,7 @@ object AppContainer {
         _thread = ThreadRepositoryImpl(client, blockPolicy, HistoryRecorder(historyRepo))
         _attachment = AttachmentRepositoryImpl(DiscuzAttachmentFetcher(client))
         _unlock = UnlockRepositoryImpl(PayAction(client, session::ensureFormHash))
+        _bountyAnswer = BountyAnswerRepositoryImpl(client)
         _discovery = DiscoveryRepositoryImpl(client, blockPolicy)
         _account = AccountRepositoryImpl(client, session, onLoggedOut = {
             runCatching { Api.cookies.clear() }
