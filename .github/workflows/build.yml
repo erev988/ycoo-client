@@ -59,21 +59,19 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --stacktrace assembleDebug assembleRelease
+        # 只出 release（debug 变体已删除，签名强制正式 keystore）
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
-      - name: Upload release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: warn
+      # 不再上传 artifact：Release 资产已提供安装包，Actions 存储配额有限，
+      # 配额耗尽时这一步会直接失败，连带把整个发版流程拖垮。
+      # 需要临时产物时手动启用下面的步骤。
+      # - name: Upload release APK
+      #   if: github.event_name == 'pull_request'
+      #   uses: actions/upload-artifact@v4
+      #   with:
+      #     name: app-release
+      #     path: app/build/outputs/apk/release/*.apk
+      #     retention-days: 3
 
       - name: Read version
         id: ver
