@@ -230,12 +230,43 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 
 ---
 
+## 帖子访问判定（ThreadAccess）
+
+站点的 `price` 字段是**多义**的，不能单看它就下结论：
+
+| `special` | `price` | 实际含义 |
+|---|---|---|
+| 0 普通 | `> 0` | 真付费主题（星币购买） |
+| 0 普通 | `-1` | 内部标记，不是价格 |
+| 3 悬赏 | 任意（可负） | **赏金**，与购买无关 |
+
+因此 `core/model/ThreadAccess.kt` 用三层判定，前一层能定性就不看后面：
+
+1. **类型**：只有 `Normal`/`Unknown` 可能收费；悬赏、投票、商品、活动一律 `Free`
+2. **结算字段**：真付费主题必带 `netprice`（实付金额），悬赏主题缺这个字段 → 缺失即 `Free`
+3. **正文占位**：正文匹配 `付费主题, 价格 N 星币` 才是 `Locked`，否则 `Unlocked`（已购买）
+
+列表卡片只有 `special`/`price`，用粗糙的 `threadMayBePaywalled()` 只能说「可能收费」，
+**唯一结论由详情页给出**。
+
+两个别踩的坑：
+
+- **列表摘要不可信**：`forumdisplay` 会把真付费帖与悬赏帖的 `message` 一律换成
+  `**** 本内容购买后可见 ****`，悬赏帖打开后正文其实完整。所以 `isListPlaceholder()`
+  只能用来抑制摘要展示，绝不能当付费证据。
+- **隐藏内容文案不要写死原因**：正文里 `<div class="locked">` 的原因可能是回复、购买、
+  采纳最佳答案或权限，统一说「需要满足附加条件才可见」。
+
+改动这一块必须同步 `ThreadAccessTest`（悬赏全 Free、真付费才 Locked 的不变量）。
+
+---
+
 ## 待改进
 
 1. `data/Cookies.kt` 下沉到 `remote/discuz/CookieStore`
 2. `Files.saveBytes` 拆成写文件 + 登记记录两步
 3. UI 的 `Api.getBytes` 包成 `ImageFetcher` 端口
-4. 付费墙占位判定目前靠中文前缀「付费主题」，站点改文案会失效；应按结构特征（未购买时 attachments 为 null）加固
+4. ~~付费墙占位判定靠中文前缀，站点改文案会失效~~ → 已改为 `ThreadAccess.of(special, price, netprice, headMessage)` 三层判定（类型 → 结算字段 → 正文占位），见下方「帖子访问判定」
 
 **不建议**：引 Hilt/Koin（`AppContainer` 够用）、拆 Gradle 多模块、给只读模型加行为。
 

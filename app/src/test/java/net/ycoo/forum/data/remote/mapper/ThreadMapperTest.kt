@@ -56,7 +56,8 @@ class ThreadMapperTest {
 
     @Test
     fun locked_post_strips_attachments_only_on_the_paywall_floor() {
-        val placeholder = samplePost(pid = "11", position = "1", message = "付费主题，购买后查看")
+        // 服务端真实占位文本（实测固定 13 字，价格内嵌）
+        val placeholder = samplePost(pid = "11", position = "1", message = "付费主题, 价格 20 星币")
         val p = mapper.post(placeholder, ThreadAccess.Locked(20))!!
         assertTrue("占位楼层要能被 UI 识别", p.isPaywallPlaceholder)
         assertTrue("占位楼层不带附件", p.attachments.isEmpty())
@@ -77,7 +78,7 @@ class ThreadMapperTest {
 
     @Test
     fun free_post_maps_times_and_position() {
-        val p = mapper.post(samplePost(), ThreadAccess.Free)!!
+        val p = mapper.post(samplePost(), ThreadAccess.Free())!!
         assertEquals(1700000000L, p.postTime)
         assertEquals("1700000001", p.timeText)
         assertEquals(1, p.position)

@@ -119,7 +119,7 @@ class ThreadVm(
 ) : ViewModel() {
     var tid = ""; private set
     var info by mutableStateOf<ThreadInfoView?>(null); private set
-    var access by mutableStateOf<ThreadAccess>(ThreadAccess.Free); private set
+    var access by mutableStateOf<ThreadAccess>(ThreadAccess.Free()); private set
     var reward by mutableStateOf<String?>(null); private set
     var onlyAuthor by mutableStateOf(false); private set
     var reverse by mutableStateOf(false); private set
@@ -376,7 +376,7 @@ fun ThreadScreen(
                         modifier = Modifier.fillMaxSize().background(LocalYcooExtra.current.background),
                         contentPadding = PaddingValues(bottom = 16.dp),
                     ) {
-                        vm.info?.let { info -> item(key = "head") { ThreadHeader(info, vm.reward) } }
+                        vm.info?.let { info -> item(key = "head") { ThreadHeader(info, vm.reward, vm.access) } }
                         items(p.items, key = { it.pid.value }) { post ->
                             PostItem(
                                 post = post,
@@ -436,7 +436,7 @@ fun ThreadScreen(
 }
 
 @Composable
-private fun ThreadHeader(info: ThreadInfoView, reward: String?) {
+private fun ThreadHeader(info: ThreadInfoView, reward: String?, access: ThreadAccess) {
     val extra = LocalYcooExtra.current
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
         Text(decodeHtmlEntities(info.subject), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -447,11 +447,18 @@ private fun ThreadHeader(info: ThreadInfoView, reward: String?) {
                 style = MaterialTheme.typography.labelMedium, color = extra.faint,
             )
         }
-        if (reward != null || (info.price > 0 && info.special == 0)) {
+        // 悬赏只显示赏金，付费只在 access 真判定为付费时显示——
+        // 旧代码用 price>0 && special==0 猜，悬赏帖（special=3）会走到 price>0，
+        // 与列表卡片的处理也不一致。
+        if (reward != null || access is ThreadAccess.Locked || access is ThreadAccess.Unlocked) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (reward != null) TagChip("悬赏 $reward")
-                if (info.price > 0 && info.special == 0) TagChip("付费主题 ${info.price} 星币")
+                when (access) {
+                    is ThreadAccess.Locked -> TagChip("付费主题 ${access.price} 星币")
+                    is ThreadAccess.Unlocked -> TagChip("付费主题 ${access.price} 星币 · 已购买")
+                    else -> Unit
+                }
             }
         }
     }
