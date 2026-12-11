@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -174,19 +175,28 @@ fun HtmlContent(
                         .clip(RoundedCornerShape(6.dp)).clickable { onImageClick(b.url) },
                 )
             }
-            is Block.Locked -> Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            // 服务端 `<div class="locked">` 只有一种含义：回复后可见。
+            // （实测：悬赏最佳答案、付费答案都不在 locked 里，各有自己的标记）
+            // 所以用一行紧凑提示即可，不必占一整块卡片。
+            is Block.Locked -> Row(
+                Modifier.fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = onLockedClick != null) { onLockedClick?.invoke() }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Lock, null)
-                    Spacer(Modifier.width(8.dp))
-                    // 不能说「回复后可见」：悬赏帖的隐藏内容是「采纳最佳答案后可见」，
-                    // 其他版块也可能是购买、权限等条件。这里只陈述事实，条件交给用户去站点看。
-                    Text("此处有部分内容需要满足附加条件才可见", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    if (onLockedClick != null) TextButton(onClick = onLockedClick) { Text("查看条件") }
-                }
+                Icon(
+                    Icons.Default.Lock, null,
+                    Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "此处内容回复后可见",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
             }
             is Block.Quote -> Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
