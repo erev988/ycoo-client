@@ -57,7 +57,7 @@ class AttachmentRepositoryImplTest {
     fun free_thread_fetches_bytes() = runBlocking {
         val fetcher = CountingFetcher()
         val repo = AttachmentRepositoryImpl(fetcher)
-        repo.fetch(Tid("1"), attachment, ThreadAccess.Free)
+        repo.fetch(Tid("1"), attachment, ThreadAccess.Free())
         assertEquals(1, fetcher.calls)
     }
 }

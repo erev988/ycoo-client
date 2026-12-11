@@ -28,9 +28,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import net.ycoo.forum.core.model.Fid
+import net.ycoo.forum.core.model.ThreadAccess
+import net.ycoo.forum.core.model.ThreadKind
 import net.ycoo.forum.core.model.ThreadSummary
 import net.ycoo.forum.core.model.Tid
 import net.ycoo.forum.core.model.Uid
+import net.ycoo.forum.core.model.threadMayBePaywalled
 import net.ycoo.forum.ui.components.AppCard
 import net.ycoo.forum.ui.components.TagChip
 import net.ycoo.forum.ui.theme.LocalYcooExtra
@@ -85,8 +88,11 @@ fun ThreadCard(t: ThreadSummary, forumName: String? = null, onClick: () -> Unit)
             overflow = TextOverflow.Ellipsis,
         )
 
+        // 列表摘要被服务端换成了「**** 本内容购买后可见 ****」时不要展示：
+        // 悬赏、投票等不需要付费的主题也一并被替换，直接显示会造成误导。
+        // 卡片下方的类型标签已经说清楚了它是什么帖。
         val summary = decodeHtmlEntities(t.summary).trim()
-        if (summary.isNotEmpty()) {
+        if (summary.isNotEmpty() && !ThreadAccess.isListPlaceholder(summary)) {
             Spacer(Modifier.height(5.dp))
             Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -97,14 +103,20 @@ fun ThreadCard(t: ThreadSummary, forumName: String? = null, onClick: () -> Unit)
         }
 
         // 状态标签
+        val kind = ThreadKind.of(t.special)
         val tags = buildList {
             if (t.isTop) add("置顶")
             if (t.isDigest) add("精华")
-            if (t.special == 3) add(if (t.price > 0) "悬赏 ${t.price}" else "悬赏")
-            if (t.special == 1) add("投票")
-            if (t.special == 4) add("活动")
-            if (t.special == 2) add("商品")
-            if (t.price > 0 && t.special != 3) add("付费 ${t.price}")
+            when (kind) {
+                ThreadKind.Bounty -> add(if (t.price > 0) "悬赏 ${t.price}" else "悬赏")
+                ThreadKind.Poll -> add("投票")
+                ThreadKind.Activity -> add("活动")
+                ThreadKind.Goods -> add("商品")
+                else -> Unit
+            }
+            // 列表只有 special/price，没有 netprice，故只能说「可能收费」；
+            // 点进去由详情页给出唯一结论（见 ThreadAccess.of）。
+            if (threadMayBePaywalled(t.special, t.price)) add("付费 ${t.price}")
             if (t.readPerm > 0) add("权限 ${t.readPerm}")
             if (hasImg && t.imageUrls.size > 1) add("图×${t.imageUrls.size}")
         }

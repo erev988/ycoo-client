@@ -182,8 +182,10 @@ fun HtmlContent(
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Lock, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("本帖有隐藏内容，回复后可见", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    if (onLockedClick != null) TextButton(onClick = onLockedClick) { Text("去回复") }
+                    // 不能说「回复后可见」：悬赏帖的隐藏内容是「采纳最佳答案后可见」，
+                    // 其他版块也可能是购买、权限等条件。这里只陈述事实，条件交给用户去站点看。
+                    Text("此处有部分内容需要满足附加条件才可见", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    if (onLockedClick != null) TextButton(onClick = onLockedClick) { Text("查看条件") }
                 }
             }
             is Block.Quote -> Surface(

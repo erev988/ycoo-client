@@ -52,7 +52,16 @@ class ThreadRepositoryImpl(
         // 访问状态要先算出来，后面的楼层映射才知道能不能带附件
         val headMessage = rawPosts.firstOrNull()
             ?.get("message")?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
-        val access = ThreadAccess.of(info.price, headMessage)
+        // netprice（实付金额）只有真付费主题才由服务端返回；悬赏主题缺这个字段。
+        // 拿不到 thread 对象时它也理应是 null，判定会因此更保守地落到 Free。
+        val netprice = (env.vars["thread"] as? JsonObject)
+            ?.get("netprice")?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
+        val access = ThreadAccess.of(
+            special = info.special,
+            price = info.price,
+            netprice = netprice,
+            headMessage = headMessage,
+        )
 
         val perPage = env.str("ppp")?.toIntOrNull() ?: 20
         val curPage = env.str("page")?.toIntOrNull() ?: page

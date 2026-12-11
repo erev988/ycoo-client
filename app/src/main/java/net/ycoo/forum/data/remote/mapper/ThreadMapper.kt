@@ -52,9 +52,9 @@ class ThreadMapper(private val json: Json, private val abs: (String) -> String) 
     fun post(raw: JsonObject, access: ThreadAccess): PostView? {
         val d = runCatching { json.decodeFromJsonElement(PostDto.serializer(), raw) }.getOrNull() ?: return null
 
-        // 只有服务端把正文替换成「付费主题…」占位的那一层才是付费墙。
+        // 只有服务端把正文替换成付费占位文本的那一层才是付费墙。
         // 不能因为整帖 Locked 就把所有楼层都标成占位——楼上的正常回复会被误判成「去购买」。
-        val placeholder = access is ThreadAccess.Locked && d.message.trimStart().startsWith(PAYWALL_PREFIX)
+        val placeholder = access is ThreadAccess.Locked && ThreadAccess.isPaywallBody(d.message)
 
         // 占位楼层不带附件；其余楼层正常解析。真正的下载门禁在 AttachmentRepositoryImpl
         // （它拿整个 ThreadAccess 判定），所以这里不需要为了「安全」而清空所有附件。
@@ -83,10 +83,6 @@ class ThreadMapper(private val json: Json, private val abs: (String) -> String) 
                 .filterNot { d.message.contains(it.path) },
             isPaywallPlaceholder = placeholder,
         )
-    }
-
-    private companion object {
-        const val PAYWALL_PREFIX = "付费主题"
     }
 
     fun attachment(d: AttachmentDto): AttachmentRef = AttachmentRef(

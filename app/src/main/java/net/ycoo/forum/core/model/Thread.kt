@@ -52,43 +52,6 @@ data class PostView(
     val isPaywallPlaceholder: Boolean,
 )
 
-/**
- * 帖子访问状态（值对象）。客户端唯一有真实不变量的业务点之一。
- *
- * 不变量：Locked 状态下不得渲染正文、不得取附件字节。
- * 最终裁判仍是服务端——这里只做前置拦截，避免无意义的请求与误导性展示。
- */
-sealed interface ThreadAccess {
-    val allowsBody: Boolean
-    val allowsAttachments: Boolean
-
-    data object Free : ThreadAccess {
-        override val allowsBody get() = true
-        override val allowsAttachments get() = true
-    }
-
-    data class Locked(val price: Int) : ThreadAccess {
-        override val allowsBody get() = false
-        override val allowsAttachments get() = false
-    }
-
-    data class Unlocked(val price: Int) : ThreadAccess {
-        override val allowsBody get() = true
-        override val allowsAttachments get() = true
-    }
-
-    companion object {
-        /** 服务端在未购买时把正文换成「付费主题…」占位，据此判定。 */
-        fun of(price: Int, headMessage: String): ThreadAccess = when {
-            price <= 0 -> Free
-            headMessage.trimStart().startsWith(PAYWALL_PREFIX) -> Locked(price)
-            else -> Unlocked(price)
-        }
-
-        private const val PAYWALL_PREFIX = "付费主题"
-    }
-}
-
 data class ThreadPageView(
     val thread: ThreadInfoView,
     val posts: Page<PostView>,
