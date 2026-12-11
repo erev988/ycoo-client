@@ -259,6 +259,30 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 
 改动这一块必须同步 `ThreadAccessTest`（悬赏全 Free、真付费才 Locked 的不变量）。
 
+## 悬赏最佳答案（单独收费）
+
+悬赏问答版挂的插件 `asc_rewardthread_pay` 会在**采纳最佳答案后**对答案单独定价
+（实测 3–30 星币不等，逐帖不同），繁星用户组免费。
+
+⚠️ **移动接口 `viewthread` 返回的最佳答案正文是明文**，服务端没有执行这道拦截。
+所以客户端必须自己把关，否则等于绕过站点收费。
+
+做法：
+
+1. **标记**：`special_reward.bestpost` 是对象（有最佳答案）或空数组（无答案）。
+   取 `pid` 对应楼层打「最佳答案」角标。
+2. **判定**：读帖子网页，仍带 `asc_rewardthread_pay:buy` 链接 = 未支付。
+   `special_reward` 里**没有**任何支付标记字段，只能靠网页。
+   解析在 `BountyPayScraper`（纯函数 + fixture 测试）。
+3. **遮罩**：未解锁时 `BountyAnswer.unlocked=false`，UI 只渲染「需支付后查看」+ 金额按钮，
+   **不渲染 `message`**。查询失败也保守当作未解锁。
+4. **支付**：`plugin.php?id=asc_rewardthread_pay:buy&formhash=&act=pay&tid=&pid=`（GET）。
+   扣费是真实操作，所以：不信任返回文案，支付后**回读网页**确认购买链接真的消失了；
+   若仍存在则提示「支付未生效，勿重复支付」。
+
+不要把它和主题售价混淆：那个走 `forum.php?mod=misc&action=pay`（见 `PayAction`），
+参数和返回格式都不同，混用会扣错东西。
+
 ---
 
 ## 待改进

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbUp
@@ -76,6 +77,10 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import net.ycoo.forum.core.model.AttachmentRef
 import net.ycoo.forum.core.model.PostView
+import net.ycoo.forum.core.model.BountyAnswer
+import net.ycoo.forum.core.model.BountyPayRequirement
+import net.ycoo.forum.domain.commerce.BountyAnswerRepository
+import net.ycoo.forum.domain.commerce.BountyPayOutcome
 import net.ycoo.forum.core.model.ThreadAccess
 import net.ycoo.forum.core.model.isBountySettled
 import net.ycoo.forum.core.model.ThreadInfoView
@@ -117,11 +122,18 @@ class ThreadVm(
     private val interaction: InteractionRepository,
     private val compose: ComposeRepository,
     private val content: MyContentRepository,
+    private val bountyAnswers: BountyAnswerRepository,
 ) : ViewModel() {
     var tid = ""; private set
     var info by mutableStateOf<ThreadInfoView?>(null); private set
     var access by mutableStateOf<ThreadAccess>(ThreadAccess.Free()); private set
     var reward by mutableStateOf<String?>(null); private set
+    /** 悬赏最佳答案；unlocked=false 时 UI 不得渲染其正文 */
+    var bestAnswer by mutableStateOf<BountyAnswer?>(null); private set
+    /** 最佳答案需支付的星币数（0 = 不需支付 / 未知） */
+    var answerPrice by mutableStateOf(0); private set
+    var payingAnswer by mutableStateOf(false); private set
+    private var payRequirement by mutableStateOf<BountyPayRequirement?>(null)
     var onlyAuthor by mutableStateOf(false); private set
     var reverse by mutableStateOf(false); private set
     var toast by mutableStateOf<String?>(null)
@@ -134,8 +146,51 @@ class ThreadVm(
             info = r.thread
             reward = r.reward
             access = r.access
+            bestAnswer = r.bestAnswer
+            if (r.bestAnswer != null) resolveAnswerAccess()
         }
         r.posts.items to r.posts.hasMore
+    }
+
+    /**
+     * 查询最佳答案是否仍需要付费，并据此决定能不能把它交给 UI。
+     *
+     * 移动接口不发支付标记，只能读帖子网页：仍带购买链接 = 未支付。
+     * 查询失败时保持 unlocked=false——宁可让用户点一下付费入口，
+     * 也不能因为网络问题直接把付费内容露出来。
+     */
+    private fun resolveAnswerAccess() = viewModelScope.launch {
+        val req = runCatching { bountyAnswers.requirement(Tid(tid)) }.getOrNull()
+        payRequirement = req
+        answerPrice = req?.price ?: 0
+        val unlocked = req != null && !req.needsPayment
+        bestAnswer = bestAnswer?.copy(price = req?.price ?: 0, unlocked = unlocked)
+    }
+
+    /** 真实扣费：调用插件支付接口，成功后回读网页确认并刷新。 */
+    fun payAnswer() = viewModelScope.launch {
+        val req = payRequirement ?: return@launch
+        val pid = req.pid?.value ?: bestAnswer?.pid?.value ?: return@launch
+        val fh = req.formHash ?: return@launch
+        if (payingAnswer) return@launch
+        payingAnswer = true
+        try {
+            when (val out = bountyAnswers.pay(Tid(tid), pid, fh)) {
+                is BountyPayOutcome.Unlocked -> {
+                    toast = "支付成功，答案已解锁"
+                    posts.refresh()
+                }
+                is BountyPayOutcome.AlreadyOwned -> {
+                    toast = "答案已解锁"
+                    posts.refresh()
+                }
+                is BountyPayOutcome.Failed -> toast = out.message
+            }
+        } catch (e: Throwable) {
+            toast = e.friendly()
+        } finally {
+            payingAnswer = false
+        }
     }
 
     fun start(id: String) {
@@ -231,6 +286,7 @@ fun ThreadScreen(
             AppContainer.interactionRepository,
             AppContainer.composeRepository,
             AppContainer.myContentRepository,
+            AppContainer.bountyAnswerRepository,
         )
     },
 ) {
@@ -390,6 +446,10 @@ fun ThreadScreen(
                                 onDownload = { downloadAtt(it) },
                                 onImport = { importAtt(it) },
                                 onImportUrl = { importUrl(it) },
+                                answer = vm.bestAnswer?.takeIf { a -> a.pid.value == post.pid.value },
+                                payLabel = vm.answerPrice.takeIf { it > 0 }?.let { "支付 $it 星币查看" },
+                                paying = vm.payingAnswer,
+                                onPay = { requireLogin { vm.payAnswer() } },
                             )
                         }
                         item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
@@ -483,6 +543,11 @@ private fun PostItem(
     onDownload: (AttachmentRef) -> Unit,
     onImport: (AttachmentRef) -> Unit,
     onImportUrl: (String) -> Unit,
+    /** 该楼层是最佳答案时为对应的悬赏答案对象，用于标记 / 遮罩 */
+    answer: BountyAnswer? = null,
+    payLabel: String? = null,
+    paying: Boolean = false,
+    onPay: () -> Unit = {},
 ) {
     val uri = LocalUriHandler.current
     val extra = LocalYcooExtra.current
@@ -502,6 +567,11 @@ private fun PostItem(
                         Spacer(Modifier.width(6.dp))
                         TagChip("楼主")
                     }
+                    // 最佳答案楼：单独标出来，否则在一堆楼层里根本看不出来
+                    if (answer != null) {
+                        Spacer(Modifier.width(6.dp))
+                        TagChip("最佳答案")
+                    }
                 }
                 Text(relTime(post.postTime, post.timeText), style = MaterialTheme.typography.labelSmall, color = extra.faint)
             }
@@ -513,8 +583,35 @@ private fun PostItem(
         }
         Spacer(Modifier.height(10.dp))
         val msg = post.message
-        // 付费主题未解锁：模型层已清空附件并标记占位楼层，这里只渲染购买入口
-        if (post.isPaywallPlaceholder) {
+        // 悬赏最佳答案未付费：**绝不渲染正文**。
+        // 接口给的是明文，站点却在网页上单独收费，绕过它等于偷内容。
+        if (answer != null && !answer.unlocked) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(extra.sunken)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Default.Lock, null,
+                    Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "最佳答案需支付后查看",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (payLabel != null) {
+                    Button(
+                        enabled = !paying,
+                        onClick = onPay,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) { Text(if (paying) "支付中…" else payLabel) }
+                }
+            }
+        } else if (post.isPaywallPlaceholder) {
             Row(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
