@@ -309,6 +309,8 @@ fun ThreadScreen(
     var menu by remember { mutableStateOf(false) }
     var showReply by remember { mutableStateOf(false) }
     var showBuy by remember { mutableStateOf(false) }
+    // 悬赏答案支付确认：扣星币是不可逆的，必须先二次确认
+    var showPayAnswer by remember { mutableStateOf(false) }
     var replyText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
@@ -449,7 +451,7 @@ fun ThreadScreen(
                                 answer = vm.bestAnswer?.takeIf { a -> a.pid.value == post.pid.value },
                                 payLabel = vm.answerPrice.takeIf { it > 0 }?.let { "支付 $it 星币查看" },
                                 paying = vm.payingAnswer,
-                                onPay = { requireLogin { vm.payAnswer() } },
+                                onPay = { requireLogin { showPayAnswer = true } },
                             )
                         }
                         item { ListFooter(p.loading, p.end, p.error) { p.loadMore() } }
@@ -471,6 +473,36 @@ fun ThreadScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { showBuy = false }) { Text("取消") } },
+        )
+    }
+
+    // 悬赏最佳答案支付：扣的是真实星币且不可逆，必须显式确认
+    if (showPayAnswer) {
+        val price = vm.answerPrice
+        val author = vm.bestAnswer?.author?.ifBlank { "该用户" } ?: "该用户"
+        AlertDialog(
+            onDismissRequest = { if (!vm.payingAnswer) showPayAnswer = false },
+            title = { Text("支付星币查看答案") },
+            text = {
+                Column {
+                    Text(if (price > 0) "将花费 $price 星币查看 $author 的最佳答案。" else "确认支付后查看最佳答案。")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "星币一旦扣除无法退还，确定支付吗？",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !vm.payingAnswer,
+                    onClick = { showPayAnswer = false; vm.payAnswer() },
+                ) { Text(if (vm.payingAnswer) "支付中…" else if (price > 0) "确认支付 $price 星币" else "确认支付") }
+            },
+            dismissButton = {
+                TextButton(enabled = !vm.payingAnswer, onClick = { showPayAnswer = false }) { Text("取消") }
+            },
         )
     }
 
