@@ -130,7 +130,7 @@ val vm: MyListVm = viewModel(key = "msg_$kind") {
 
 **深色页面要同时改顶栏配色**
 
-`Scaffold(containerColor = Color.Black)` 只改内容底色，`TopAppBar` 仍是浅色。图标 tint 写死白色 → 白底白图标（图片查看器下载按钮曾如此）。
+`Scaffold(containerColor = Color.Black)` 只改内容底色，`TopAppBar` 仍是浅色。图标 tint 写死白色 → 白底白图标。
 
 ```kotlin
 BackBar(nav, "图片", colors = TopAppBarDefaults.topAppBarColors(
@@ -170,7 +170,12 @@ val kept = raw.filterNot { blockPolicy.blocks(it.subject) }
 Page(kept, curPage, perPage, hasMorePages(raw.size, curPage, perPage, total))
 ```
 
-`hasMorePages` 在 `core/model/Page.kt`，`PageTest` 守着（4 例）。首页信息流返回 `FeedPage(items, hasMore)`，同样由 data 层给结论。
+`hasMorePages` 在 `core/model/Page.kt`，`PageTest` 守着。首页信息流返回 `FeedPage(items, hasMore)`，同样由 data 层给结论。
+
+**WAF 按 TLS 指纹拦 Python**
+
+站点对 `python-urllib` 直接返回 503 或空体，curl / OkHttp 正常。排查登录问题时先怀疑这点，不是密码错也不是限流。
+`tools/site.sh` 全部走 curl。
 
 **其它**
 
@@ -183,13 +188,14 @@ Page(kept, curPage, perPage, hasMorePages(raw.size, curPage, perPage, total))
 
 ## 测试
 
-124 个 JVM 单测，无 Android 依赖。覆盖 mapper 翻译、scraper（含引用块与表单抓取）、
+124 个 JVM 单测，无 Android 依赖。25 个测试文件，覆盖 mapper 翻译、scraper（含引用块与表单抓取）、
 错误映射、访问不变量、会话信号、分页判定、BBCode 编辑器、引用块拆分。
 
-**fixture 两个坑**
+**fixture 三个坑**
 
 1. 真实 href 是 `&amp;`，Jsoup 解析后变 `&`，fixture 必须写 `&amp;`
 2. 搜索结果的 pid 是 `#pid666` 锚点形式，正则不能带 `=`（`Regex("pid(\\d+)")`）
+3. **fixture 必须用真实抓包结构**——想当然写的结构会让测试通过、线上全错
 
 原则：能离线测的逻辑不放需要联网的地方。不测 `DiscuzClient` 真实网络。
 
@@ -202,7 +208,7 @@ Page(kept, curPage, perPage, hasMorePages(raw.size, curPage, perPage, total))
 | `android-ci.yml` | push / PR / 手动 | `testDebugUnitTest` → `assembleDebug`，上传 APK 与报告 |
 | `build.yml` | push main、`v*` tag、手动 | release 构建，打 tag 或手动触发时发 Release |
 
-**CI 不上传 artifact**：Pongo 账号 Actions 存储配额耗尽会导致发版失败，只跑 `assembleRelease` 并发 Release。
+**`build.yml` 不上传 artifact**：Pongo 账号 Actions 存储配额耗尽会导致发版失败，只跑 `assembleRelease` 并发 Release。
 
 **不要用 `android-actions/setup-android`**：它固定的 cmdline-tools 版本与 runner 镜像内置的冲突，`--licenses` 退出码 1。直接用预装路径：
 
@@ -213,6 +219,16 @@ env:
 
 Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
 
+### 推送仓库
+
+`ghpush.py` 逐文件调 API，183 个文件要几分钟，容易被中断。**优先用 git 直接推**：
+
+```bash
+git push "https://x-access-token:$TOKEN@github.com/owner/repo.git" HEAD:main --force
+```
+
+约 14 秒完成。远端历史与本地不一致时用 `--force`（仓库内容以本地为准）。
+
 ---
 
 ## 审查清单
@@ -222,7 +238,7 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 - [ ] 相对 URL 在 mapper 转绝对；UI 无 `Api.BASE`
 - [ ] 新错误是 `AppError` 子类
 - [ ] 新副作用是构造参数
-- [ ] 新 HTML 解析是纯函数 + fixture 测试
+- [ ] 新 HTML 解析是纯函数 + fixture 测试（fixture 用**真实抓包结构**）
 - [ ] 分页 `hasMore` 用**过滤前**条数（`hasMorePages`），不要在 UI 用 `isNotEmpty()` 推断
 - [ ] 新存储端口构造期注入 `Context`
 - [ ] 每处 `viewModel(...)` 都带 factory
@@ -258,10 +274,11 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 - **列表摘要不可信**：`forumdisplay` 会把真付费帖与悬赏帖的 `message` 一律换成
   `**** 本内容购买后可见 ****`，悬赏帖打开后正文其实完整。所以 `isListPlaceholder()`
   只能用来抑制摘要展示，绝不能当付费证据。
-- **隐藏内容文案不要写死原因**：正文里 `<div class="locked">` 的原因可能是回复、购买、
-  采纳最佳答案或权限，统一说「需要满足附加条件才可见」。
+- **隐藏内容文案不要写死原因**：正文里 `<div class="locked">` 的原因是回复可见。
 
 改动这一块必须同步 `ThreadAccessTest`（悬赏全 Free、真付费才 Locked 的不变量）。
+
+---
 
 ## 悬赏最佳答案（单独收费）
 
@@ -287,6 +304,8 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 不要把它和主题售价混淆：那个走 `forum.php?mod=misc&action=pay`（见 `PayAction`），
 参数和返回格式都不同，混用会扣错东西。
 
+---
+
 ## 发帖 / 回复
 
 正文用 **BBCode**（站点在 `htmlon=0` 下按 BBCode 解析），所以富文本工具栏的形态是
@@ -297,7 +316,7 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 - 再点一次同格式会取消标记（开关行为），光标保持在内容内
 - `visibleLength()` 只算可见字符，标记不计入字数
 
-### 引用回复（重要：不能自己拼）
+### 引用回复：不能自己拼
 
 站点的引用要提交三个隐藏域，**必须成套**：
 
@@ -307,15 +326,18 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 | `noticetrimstr` | 服务端渲染的 `[quote][size=2][url=...]...` 块 |
 | `noticeauthormsg` | 被引用原文的纯文本 |
 
-**`noticeauthor` 无法自行构造。** 自己拼 `uid\|username` 或直接往正文里写 `[quote]`
+**`noticeauthor` 无法自行构造。** 自己拼 `uid|username` 或直接往正文里写 `[quote]`
 都只会被当纯文本存进去，引用框不出现（已实测）。
 
 正确做法与浏览器一致：
+
 1. 打开带 `repquote=<pid>` 的回复页
 2. 抓出三个隐藏域的值（HTML 实体要还原 `&amp;` → `&`）
 3. 把它们连同正文一起提交
 
-### 两条提交路径（实测分工）
+实现在 `ComposeActions.quoteForm()` + `QuoteFormScraper`，`FormFieldsScraper` 顺带抓 `formhash` / `posttime`。
+
+### 两条提交路径
 
 | 操作 | 路径 | 原因 |
 |---|---|---|
@@ -323,7 +345,7 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 | 回复 | 网页表单 `forum.php?mod=post&action=reply` | 移动接口带 `noticetrimstr`（内含 `&goto=`）时，Discuz 的 `discuz_application->init` 判定「请求中含有非法字符」直接 503 |
 | 编辑 | 网页表单 `action=edit` | 移动接口没有编辑模块（`module=edittrade` → `module_not_exists`） |
 
-网页路径必须带 `Referer`，否则同样报非法字符。
+网页路径必须带 `Referer`，否则同样报非法字符。结果判定在 `PostResultScraper`。
 
 ### 编辑
 
@@ -332,11 +354,11 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
   `fid`/`tid`/`pid` 全在表单字段里，不放 query
 - 入口在楼层右下角，只对自己的楼层显示
 - 编辑成功后站点会加「本帖最后由 X 于 时间 编辑」
-- 正文通过 `EditSeed` 一次性暂存传递，不走路由参数（正文可能几千字）
+- 正文通过 `EditSeed`（`ui/EditSeed.kt`）一次性暂存传递，不走路由参数（正文可能几千字）
 
-### 帖子选项（影响其他用户，默认全关）
+### 帖子选项
 
-字段名对齐站点 `forum.php?mod=post` 表单实测值。**四个选项都已实测验证**（2026-12）：
+字段名对齐站点 `forum.php?mod=post` 表单实测值。**四个选项都已实测验证**：
 
 | 选项 | 实现 | 实测结果 |
 |---|---|---|
@@ -345,7 +367,7 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 | 阅读权限 | 表单 `readperm=<档位值>` | 游客返回 `thread_nopermission` |
 | 主题售价 | 表单 `price=<星币>` | 游客看到「付费主题, 价格 5 星币」 |
 
-**两个容易搞错的地方（实测踩过）：**
+**两个容易搞错的地方：**
 
 1. `hiddenreplies` 不是「隐藏正文」，而是「回帖仅作者可见」。
    它不会让首楼正文对游客隐藏——想隐藏正文必须用 `[hide]` 标签。
@@ -354,18 +376,18 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
    同时传 `hiddenreplies=1` 会把 `[hide]` 效果弄没，两者不要混用。
 
 `readperm` 是 `<select>` 固定档位（不限 / 童生 10 / 秀才 20 / 举人 30 /
-进士 40 / 探花 50 / 榜眼 60），不是任意数字，客户端按档位给选项。
+进士 40 / 探花 50 / 榜眼 60），不是任意数字，客户端按档位给选项（`READ_PERM_TIERS`）。
 
 ### 引用块渲染
 
 **站点引用块的实际标签是 `<div class="reply_wrap">`，不是 `<blockquote>`。**
-这一点很容易踩坑：只认 blockquote 时，引用块会被当作普通正文渲染，
+只认 blockquote 时，引用块会被当作普通正文渲染，
 屏幕上出现的是 `[quote][url=forum.php?mod=redirect` 这种残缺原文。
 块级识别需同时兼容 `blockquote` / `.quote` / `.reply_wrap`。
 
-结构是「作者行 + `<br>` + 被引正文」，解析时拆成 `header` 与 `text` 两段。
+结构是「作者行 + `<br>` + 被引正文」，`splitQuote()` 拆成 `header` 与 `text` 两段。
 
-样式选的是**极简左边框**（无底色）：
+样式是极简左边框（无底色）：
 
 - 2dp 左边框（`variant` 色），上下各留 4dp 内缩（不顶满，避免像表格边）
 - 作者行 labelSmall + `faint` 色
@@ -374,8 +396,10 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 竖条与引用正文都用 `variant` 而不是点缀色：引用只是「转述别人的话」，
 不该和点赞、发布这类主操作抢注意力。
 
-为什么不用底色块：引用块底色与卡片白底只差约 4% 明度，铺在长回复里
+不用底色块的原因：引用块底色与卡片白底只差约 4% 明度，铺在长回复里
 反而变成一块脏色；早期还把作者行和正文用了同一个灰色，整块糊成一团。
+
+`ParseHtmlQuoteTest` 用真实 `reply_wrap` 结构守着。
 
 ### 附件
 
@@ -386,6 +410,18 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 
 `PrefsDraftStore` 按 `thread:<fid>` / `reply:<tid>` 分键存 JSON，内容变更后 600ms 防抖写入，
 发送成功才清除；退出时弹确认，可选「保留草稿」或「丢弃」。
+引用三件套一并存，避免恢复后引用失效。
+
+---
+
+## 主题
+
+`ui/theme/Color.kt` 定义 4 套 `PaletteColors`（SLATE / TEAL / BLUE / WARM），各有深浅两版。
+`YcooExtra` 是设计系统的扩展色（`card` / `cardHigh` / `sunken` / `faint` / `variant` / `amber` / `hairline` / `quote*`），
+组件通过 `LocalYcooExtra` 读取。
+
+加新颜色优先复用已有语义色，不要再引入一个专门的近似色——早期引用色借用了 `amberSoft`（主操作点缀色），
+语义是错的。
 
 ---
 
@@ -394,7 +430,8 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 1. `data/Cookies.kt` 下沉到 `remote/discuz/CookieStore`
 2. `Files.saveBytes` 拆成写文件 + 登记记录两步
 3. UI 的 `Api.getBytes` 包成 `ImageFetcher` 端口
-4. ~~付费墙占位判定靠中文前缀，站点改文案会失效~~ → 已改为 `ThreadAccess.of(special, price, netprice, headMessage)` 三层判定（类型 → 结算字段 → 正文占位），见下方「帖子访问判定」
+4. 引用块可点击跳到被引用楼层（现在只能看不能点）
+5. `noticetrimstr` 与站点原生引用有细微差异（少「回复」前缀）
 
 **不建议**：引 Hilt/Koin（`AppContainer` 够用）、拆 Gradle 多模块、给只读模型加行为。
 
