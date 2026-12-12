@@ -45,33 +45,37 @@ data class ComposeDraft(
 /**
  * 引用某一楼。
  *
- * 站点的引用不是「把原文拼进正文」这么简单：需要同时提交
- * `noticetrimstr`（引用块）与 `noticeauthor`（被引用者编码），
- * 三者必须成套，否则回复发出去不会带引用框。
+ * 站点的引用不是「把原文拼进正文」：要同时提交三个隐藏域，且三者**必须成套**，
+ * 否则回复发出去不带引用框（实测：自己拼 `[quote]` 只会被当纯文本存进正文）。
+ *
+ * 其中 `noticeauthor` 是服务端用密钥生成的认证串（形如 `89e5yk/PZLdZ...`），
+ * **客户端无法自行构造**，只能从带 `repquote` 的回复页里取。
+ * 因此 [QuoteTarget] 只存服务端给的值，不再自己拼。
  *
  * @param pid       被引用楼层
- * @param author    被引用者用户名
- * @param authorId  被引用者 uid
- * @param excerpt   展示在引用框里的原文（纯文本，客户端截断）
+ * @param author    被引用者用户名（仅用于 UI 展示）
+ * @param excerpt   引用的纯文本摘要（仅用于 UI 展示与草稿恢复）
  */
 data class QuoteTarget(
     val pid: Pid,
     val author: String,
-    val authorId: Uid,
     val excerpt: String,
-) {
-    /**
-     * Discuz 的 `noticeauthor` 编码：`uid|username` 做 URL 编码后再套一层。
-     * 站点自己输出形如 `aHR0cHM6...` 的串，实测等价于对 `uid\u0009username` 取 base64，
-     * 但服务端接受明文 `uid|username` 的 urlencode 形式，故这里用后者（更稳、可读）。
-     */
-    val noticeAuthor: String
-        get() = "$authorId|$author"
+    /** 服务端生成的三个隐藏域；从回复页抓取后填在这里 */
+    val fields: QuoteFields = QuoteFields(),
+)
 
-    /** 引用块文本：Discuz 用它生成 `[quote]` 结构 */
-    fun trimStr(subject: String): String = buildString {
-        append("[quote][size=2][url=forum.php?mod=redirect&goto=findpost&pid=${pid.value}][color=#999999]")
-        append(author).append(" 发表于 ").append(subject.ifBlank { "本帖" })
-        append("[/color][/url][/size]\n").append(excerpt).append("\n[/quote]\n")
-    }
+/**
+ * 回复页服务端下发的引用三件套。
+ *
+ * 不自己拼：`noticeauthor` 是加密认证串，`noticetrimstr` 里的时间与跳转链接
+ * 也由服务端渲染。照浏览器做法——先开带 `repquote` 的回复页，把值原样提交。
+ */
+data class QuoteFields(
+    val noticeAuthor: String = "",
+    val noticeTrimStr: String = "",
+    val noticeAuthorMsg: String = "",
+) {
+    /** 三件套齐全才能带上引用 */
+    val isComplete: Boolean
+        get() = noticeAuthor.isNotBlank() && noticeTrimStr.isNotBlank()
 }

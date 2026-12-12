@@ -76,6 +76,9 @@ object Routes {
     fun web(url: String, title: String = "") = "web?url=${Uri.encode(url)}&title=${Uri.encode(title)}"
     fun image(url: String) = "image?url=${Uri.encode(url)}"
     fun reply(tid: String, pid: String = "", fid: String = "") = "reply?tid=$tid&pid=$pid&fid=$fid"
+
+    /** 编辑已有楼层。已编码内容通过 nav 的 savedStateHandle 传，避免 URL 过长。 */
+    fun edit(tid: String, pid: String, fid: String) = "edit?tid=$tid&pid=$pid&fid=$fid"
     fun post(fid: String) = "post?fid=$fid"
     fun myList(kind: String) = "my?kind=$kind"
     fun more(kind: String) = "more?kind=$kind"
@@ -178,6 +181,18 @@ fun AppRoot() {
                             tid = "",
                             fid = it.arguments?.getString("fid").orEmpty(),
                             replyPid = "",
+                        )
+                    }
+                    composable("edit?tid={tid}&pid={pid}&fid={fid}", listOf(qarg("tid"), qarg("pid"), qarg("fid"))) {
+                        val seed = EditSeed.take()
+                        ComposeScreen(
+                            nav,
+                            tid = it.arguments?.getString("tid").orEmpty(),
+                            fid = it.arguments?.getString("fid").orEmpty(),
+                            replyPid = "",
+                            editPid = it.arguments?.getString("pid").orEmpty(),
+                            initialSubject = seed?.subject.orEmpty(),
+                            initialMessage = seed?.message.orEmpty(),
                         )
                     }
                     composable("my?kind={kind}", listOf(qarg("kind"))) {

@@ -35,6 +35,15 @@ class ComposeRepositoryImpl(
     override suspend fun reply(draft: ComposeDraft, attachIds: List<String>): Pid =
         actions.reply(draft, attachIds)
 
+    override suspend fun edit(draft: ComposeDraft, pid: String, attachIds: List<String>) =
+        actions.edit(draft, pid, attachIds)
+
+    override suspend fun quoteForm(
+        fid: String,
+        tid: String,
+        pid: String,
+    ): net.ycoo.forum.core.model.QuoteFields? = actions.quoteForm(fid, tid, pid)
+
     override suspend fun newThread(draft: ComposeDraft, attachIds: List<String>): Tid =
         actions.newThread(draft, attachIds)
 }

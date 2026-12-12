@@ -21,6 +21,19 @@ interface ComposeRepository {
     /** @return 新楼层 pid */
     suspend fun reply(draft: ComposeDraft, attachIds: List<String>): Pid
 
+    /**
+     * 编辑已发的帖子或回复。
+     *
+     * @param pid 要编辑的楼层（编辑页必须带，否则站点显示「帖子不存在」）
+     */
+    suspend fun edit(draft: ComposeDraft, pid: String, attachIds: List<String>)
+
+    /**
+     * 取引用表单（服务端下发的三件套）。
+     * 返回 null 表示取不到，调用方应退回不带引用的普通回复。
+     */
+    suspend fun quoteForm(fid: String, tid: String, pid: String): net.ycoo.forum.core.model.QuoteFields?
+
     /** @return 新主题 tid */
     suspend fun newThread(draft: ComposeDraft, attachIds: List<String>): Tid
 }

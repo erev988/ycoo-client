@@ -293,17 +293,42 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 - 再点一次同格式会取消标记（开关行为），光标保持在内容内
 - `visibleLength()` 只算可见字符，标记不计入字数
 
-### 引用回复
+### 引用回复（重要：不能自己拼）
 
-必须**三件套成套提交**，缺一个就不带引用框：
+站点的引用要提交三个隐藏域，**必须成套**：
 
 | 字段 | 内容 |
 |---|---|
-| `reppid` | 被引用楼层 pid |
-| `noticetrimstr` | `[quote][size=2][url=...]作者 发表于 ...[/url][/size]\n原文\n[/quote]` |
-| `noticeauthor` | `uid|username` |
+| `noticeauthor` | 服务端生成的加密认证串（如 `89e5yk/PZLdZ...`） |
+| `noticetrimstr` | 服务端渲染的 `[quote][size=2][url=...]...` 块 |
+| `noticeauthormsg` | 被引用原文的纯文本 |
 
-楼层里的「回复」= 带引用进完整编辑页；底部快速回复不带引用。
+**`noticeauthor` 无法自行构造。** 自己拼 `uid\|username` 或直接往正文里写 `[quote]`
+都只会被当纯文本存进去，引用框不出现（已实测）。
+
+正确做法与浏览器一致：
+1. 打开带 `repquote=<pid>` 的回复页
+2. 抓出三个隐藏域的值（HTML 实体要还原 `&amp;` → `&`）
+3. 把它们连同正文一起提交
+
+### 两条提交路径（实测分工）
+
+| 操作 | 路径 | 原因 |
+|---|---|---|
+| 发帖 | 移动接口 `module=newthread` | 返回结构化 `tid` |
+| 回复 | 网页表单 `forum.php?mod=post&action=reply` | 移动接口带 `noticetrimstr`（内含 `&goto=`）时，Discuz 的 `discuz_application->init` 判定「请求中含有非法字符」直接 503 |
+| 编辑 | 网页表单 `action=edit` | 移动接口没有编辑模块（`module=edittrade` → `module_not_exists`） |
+
+网页路径必须带 `Referer`，否则同样报非法字符。
+
+### 编辑
+
+- 编辑页 **必须带 `pid`**，只给 `tid` 会显示「帖子不存在」
+- 提交 action 是 `forum.php?mod=post&action=edit&extra=&editsubmit=yes&mobile=2`，
+  `fid`/`tid`/`pid` 全在表单字段里，不放 query
+- 入口在楼层右下角，只对自己的楼层显示
+- 编辑成功后站点会加「本帖最后由 X 于 时间 编辑」
+- 正文通过 `EditSeed` 一次性暂存传递，不走路由参数（正文可能几千字）
 
 ### 帖子选项（影响其他用户，默认全关）
 

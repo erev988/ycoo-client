@@ -3,19 +3,33 @@ package net.ycoo.forum.data.remote.action
 import net.ycoo.forum.core.error.AppError
 import net.ycoo.forum.core.model.ComposeDraft
 import net.ycoo.forum.core.model.Pid
+import net.ycoo.forum.core.model.QuoteFields
 import net.ycoo.forum.core.model.Tid
 import net.ycoo.forum.core.model.UploadResultView
 import net.ycoo.forum.data.remote.discuz.DiscuzClient
+import net.ycoo.forum.data.remote.html.FormFieldsScraper
+import net.ycoo.forum.data.remote.html.PostResultScraper
+import net.ycoo.forum.data.remote.html.QuoteFormScraper
 import net.ycoo.forum.domain.identity.SessionGate
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
 
 /**
- * 发帖 / 回复 / 上传（swfupload）。
+ * 发帖 / 回复 / 编辑 / 上传。
  *
- * 上传凭证走「页面抓取 → 正则取 uid+hash」，凭证按 fid 缓存，避免跨版块串用。
+ * 两条路径的分工是实测出来的，不是随意选择：
  *
- * 发帖字段对齐站点 `forum.php?mod=post` 表单实测到的字段名（见 README-dev）：
- * subject / message / typeid / tags / readperm / price / usesig / hiddenreplies，
- * 回复另加 noticetrimstr / noticeauthor / noticeauthormsg。
+ * - **发帖**走移动接口 `module=newthread`：返回结构化 tid，稳定。
+ * - **回复**走网页表单 `forum.php?mod=post&action=reply`：移动接口
+ *   `module=sendreply` 一旦带上引用的 `noticetrimstr`（内含 `&goto=`），
+ *   Discuz 的 `discuz_application->init` 会判定「请求中含有非法字符」直接 503。
+ * - **编辑**只能走网页表单：移动接口没有编辑模块（`module=edittrade` 返回
+ *   `module_not_exists`）。
+ *
+ * 引用三件套（`noticeauthor` / `noticetrimstr` / `noticeauthormsg`）必须由服务端
+ * 从带 `repquote` 的回复页下发——`noticeauthor` 是加密认证串，自己拼的
+ * `[quote]` 只会被当作纯文本存进正文（已实测）。
  */
 class ComposeActions(
     private val client: DiscuzClient,
@@ -23,28 +37,89 @@ class ComposeActions(
 ) {
     private val authCache = HashMap<String, Pair<String, String>>()
 
+    /** 回复页 URL：带 repquote 才有引用三件套。 */
+    private fun replyPageUrl(fid: String, tid: String, repPid: String?): String = buildString {
+        append("forum.php?mod=post&action=reply&fid=").append(fid)
+        append("&tid=").append(tid)
+        if (!repPid.isNullOrBlank()) append("&repquote=").append(repPid).append("&page=1")
+        append("&mobile=2")
+    }
+
     suspend fun reply(draft: ComposeDraft, attachIds: List<String>): Pid {
+        // 回复页同时提供 formhash / posttime 与引用三件套，一次抓取全部拿到
+        val html = client.getText(replyPageUrl(draft.fid, draft.tid, draft.quote?.pid?.value))
+        val fields = FormFieldsScraper.parse(html)
+
         val form = linkedMapOf(
-            "formhash" to session.ensureFormHash(),
+            "formhash" to (fields.formHash ?: session.ensureFormHash()),
             "message" to draft.message,
             "replysubmit" to "yes",
         )
-        // 引用三件套必须成套提交，缺一个回复就不带引用框
-        draft.quote?.let { q ->
-            form["reppid"] = q.pid.value
-            form["noticetrimstr"] = q.trimStr(draft.subject)
+        fields.postTime?.let { form["posttime"] = it }
+        // 引用三件套：优先用刚抓到的那份，其次用草稿里存的
+        val quote = fields.quote ?: draft.quote?.fields?.takeIf { it.isComplete }
+        quote?.let { q ->
             form["noticeauthor"] = q.noticeAuthor
-            form["noticeauthormsg"] = q.excerpt.take(200)
+            form["noticetrimstr"] = q.noticeTrimStr
+            form["noticeauthormsg"] = q.noticeAuthorMsg
         }
         if (draft.options.useSignature) form["usesig"] = "1"
         attachIds.forEach { form["attachnew[$it][description]"] = "" }
 
-        val env = client.mobile(
-            module = "sendreply",
-            params = mapOf("tid" to draft.tid, "replysubmit" to "yes"),
-            post = form,
+        val url = "forum.php?mod=post&action=reply&fid=${draft.fid}&tid=${draft.tid}&replysubmit=yes&mobile=2"
+        val out = client.postForm(url, form, referer = replyPageUrl(draft.fid, draft.tid, draft.quote?.pid?.value))
+        PostResultScraper.throwIfFailed(out)
+
+        // 网页表单不返回 pid，回读帖子取最后一楼
+        return Pid(latestPid(draft.tid).orEmpty())
+    }
+
+    /**
+     * 编辑已发帖（主题或回复）。
+     *
+     * 关键点：编辑页必须带 `pid`（只给 tid 会显示「帖子不存在」），
+     * 且提交 action 是 `forum.php?mod=post&action=edit&extra=&editsubmit=yes&mobile=2`
+     * ——tid/pid/fid 全在表单字段里，不放 query。
+     */
+    suspend fun edit(draft: ComposeDraft, pid: String, attachIds: List<String>): Unit {
+        val pageUrl = "forum.php?mod=post&action=edit&fid=${draft.fid}&tid=${draft.tid}" +
+            "&pid=$pid&page=1&mobile=2"
+        val html = client.getText(pageUrl)
+        val fields = FormFieldsScraper.parse(html)
+
+        val form = linkedMapOf(
+            "formhash" to (fields.formHash ?: session.ensureFormHash()),
+            "editsubmit" to "yes",
+            "fid" to draft.fid,
+            "tid" to draft.tid,
+            "pid" to pid,
+            "page" to "1",
+            "delete" to "0",
+            "message" to draft.message,
+            "htmlon" to "0",
         )
-        return Pid(env.str("pid").orEmpty())
+        fields.postTime?.let { form["posttime"] = it }
+        // 主题才有标题与这些选项；回复只改正文
+        if (draft.subject.isNotBlank()) {
+            form["subject"] = draft.subject
+            val o = draft.options
+            if (o.tags.isNotBlank()) form["tags"] = o.tags
+            form["price"] = o.price.toString()
+            form["readperm"] = o.readPerm.toString()
+            form["hiddenreplies"] = if (o.hideUntilReply) "1" else "0"
+            form["usesig"] = if (o.useSignature) "1" else "0"
+        }
+        attachIds.forEach { form["attachnew[$it][description]"] = "" }
+
+        val url = "forum.php?mod=post&action=edit&extra=&editsubmit=yes&mobile=2"
+        val out = client.postForm(url, form, referer = pageUrl)
+        PostResultScraper.throwIfFailed(out)
+    }
+
+    /** 取引用表单：打开带 repquote 的回复页，解析服务端下发的三个隐藏域。 */
+    suspend fun quoteForm(fid: String, tid: String, pid: String): QuoteFields? {
+        val html = client.getText(replyPageUrl(fid, tid, pid))
+        return QuoteFormScraper.parse(html)
     }
 
     suspend fun newThread(draft: ComposeDraft, attachIds: List<String>): Tid {
@@ -77,6 +152,20 @@ class ComposeActions(
         )
         return Tid(env.str("tid") ?: throw AppError.Protocol("发帖失败"))
     }
+
+    /** 回读主题最后一楼的 pid（网页表单提交后不返回 pid）。 */
+    private suspend fun latestPid(tid: String): String? = runCatching {
+        val env = client.mobile("viewthread", mapOf("tid" to tid, "page" to "1"))
+        val arr = env.vars["postlist"] as? kotlinx.serialization.json.JsonArray
+            ?: return@runCatching null
+        var last: String? = null
+        for (el in arr) {
+            val o = el as? JsonObject ?: continue
+            val pid = (o["pid"] as? JsonPrimitive)?.contentOrNull
+            if (pid != null) last = pid
+        }
+        last
+    }.getOrNull()
 
     /**
      * 上传附件。

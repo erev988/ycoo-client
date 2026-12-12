@@ -87,6 +87,18 @@ class DiscuzClient(
         return raw(Request.Builder().url(abs(url)).post(body).build())
     }
 
+    /**
+     * 带 Referer 的表单提交（网页表单路径）。
+     *
+     * 有些 Discuz 页面（回复、编辑）会校验来源页，缺 Referer 直接报
+     * 「请求中含有非法字符」；这类请求必须像浏览器一样带上来源。
+     * 重定向交给 OkHttp 默认策略（POST 302 转 GET，正好落到帖子页）。
+     */
+    suspend fun postForm(url: String, form: Map<String, String>, referer: String): String {
+        val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
+        return raw(Request.Builder().url(abs(url)).header("Referer", abs(referer)).post(body).build())
+    }
+
     /** multipart 上传（附件 / 图片）。 */
     suspend fun postMultipart(
         url: String,

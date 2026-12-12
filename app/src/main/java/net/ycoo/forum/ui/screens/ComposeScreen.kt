@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.ycoo.forum.core.model.BbCode
 import net.ycoo.forum.core.model.ComposeDraft
+import net.ycoo.forum.core.model.Pid
 import net.ycoo.forum.core.model.QuoteTarget
 import net.ycoo.forum.core.model.SmileyView
 import net.ycoo.forum.core.model.ThreadOptions
@@ -119,7 +120,6 @@ class ComposeVm(
     private val compose: ComposeRepository,
     private val forums: ForumRepository,
     private val drafts: DraftStore,
-    private val threads: net.ycoo.forum.domain.content.ThreadRepository,
 ) : ViewModel() {
     var types by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var typeRequired by mutableStateOf(false); private set
@@ -133,6 +133,9 @@ class ComposeVm(
     var smilies by mutableStateOf<List<List<SmileyView>>>(emptyList()); private set
     /** 当前草稿键，用于自动存稿 */
     var key by mutableStateOf(""); private set
+    /** 编辑模式：非空表示在改已有楼层 */
+    var editPid by mutableStateOf("")
+    val isEdit: Boolean get() = editPid.isNotEmpty()
     private var started = false
     private var saveJob: kotlinx.coroutines.Job? = null
 
@@ -166,25 +169,26 @@ class ComposeVm(
     fun discardDraft() { if (key.isNotEmpty()) drafts.clear(key) }
 
     /**
-     * 取要引用的楼层内容。
+     * 从楼层「回复」进来时，取服务端下发的引用表单。
      *
-     * 直接调详情接口再按 pid 定位：客户端没有「按 pid 取单楼」的接口，
-     * 而被引用的楼就在第一页的情况占绝大多数，取不到则不弹引用框（不报错），
-     * 让用户照常回复。
+     * 拿不到也不报错——退回普通回复，用户不会因为引用失败而发不出去。
      */
-    suspend fun loadQuote(tid: String, pid: String): QuoteTarget? = withContext(Dispatchers.IO) {
-        runCatching {
-            val page = threads.view(tid, 1, null, false)
-            val post = page.posts.items.firstOrNull { it.pid.value == pid } ?: return@runCatching null
-            val text = net.ycoo.forum.data.stripHtml(post.message).trim()
-            QuoteTarget(
-                pid = post.pid,
-                author = post.author,
-                authorId = post.authorId,
-                excerpt = if (text.length > 200) text.take(200) + "…" else text,
-            )
-        }.getOrNull()
-    }
+    suspend fun loadQuote(tid: String, pid: String, fid: String): QuoteTarget? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val fields = compose.quoteForm(fid, tid, pid) ?: return@runCatching null
+                // 作者名和摘要用于 UI 展示，从引用块里取
+                val author = Regex("""\[color=#999999\]([^\s]+) 发表于""")
+                    .find(fields.noticeTrimStr)?.groupValues?.get(1).orEmpty()
+                val body = fields.noticeAuthorMsg
+                QuoteTarget(
+                    pid = Pid(pid),
+                    author = author,
+                    excerpt = if (body.length > 200) body.take(200) + "…" else body,
+                    fields = fields,
+                )
+            }.getOrNull()
+        }
 
     fun addImages(ctx: android.content.Context, uris: List<Uri>, fid: String) {
         for (u in uris) addOne(ctx, u, fid, AttachmentKind.Image)
@@ -235,8 +239,8 @@ class ComposeVm(
     fun send(draft: ComposeDraft, onError: (String) -> Unit = {}) {
         val aids = images.mapNotNull { it.aid }
         if (draft.message.isBlank() && aids.isEmpty()) { error = "内容不能为空"; return }
-        if (!draft.isReply && draft.subject.isBlank()) { error = "请填写标题"; return }
-        if (!draft.isReply && typeRequired && draft.typeId == null) { error = "这个版块要求选择分类"; return }
+        if (!draft.isReply && !isEdit && draft.subject.isBlank()) { error = "请填写标题"; return }
+        if (!draft.isReply && !isEdit && typeRequired && draft.typeId == null) { error = "这个版块要求选择分类"; return }
 
         // 正文末尾引用已上传附件：图片用 attachimg，其他文件用 attach
         val body = buildString {
@@ -256,8 +260,11 @@ class ComposeVm(
         viewModelScope.launch {
             runCatching {
                 val d = draft.copy(message = body, options = options)
-                if (d.isReply) compose.reply(d, aids).value.ifEmpty { d.tid }
-                else compose.newThread(d, aids).value
+                when {
+                    isEdit -> { compose.edit(d, editPid, aids); d.tid }
+                    d.isReply -> compose.reply(d, aids).value.ifEmpty { d.tid }
+                    else -> compose.newThread(d, aids).value
+                }
             }.onSuccess {
                 discardDraft()
                 doneTid = it
@@ -303,22 +310,29 @@ fun ComposeScreen(
     tid: String,
     fid: String,
     replyPid: String,
+    /** 非空 = 编辑已有楼层（此时 tid/fid/pid 都必填） */
+    editPid: String = "",
+    /** 编辑时的初始内容（从帖子页传入，避免再拉一次详情） */
+    initialSubject: String = "",
+    initialMessage: String = "",
     vm: ComposeVm = viewModel {
         ComposeVm(
             AppContainer.composeRepository,
             AppContainer.forumRepository,
             AppContainer.draftStore,
-            AppContainer.threadRepository,
         )
     },
 ) {
     val isReply = tid.isNotEmpty()
-    LaunchedEffect(Unit) { vm.start(fid, tid) }
+    val isEdit = editPid.isNotEmpty()
+    LaunchedEffect(Unit) { vm.start(fid, tid); if (isEdit) vm.editPid = editPid }
     val ctx = LocalContext.current
     val extra = LocalYcooExtra.current
 
-    var subject by rememberSaveable { mutableStateOf("") }
-    var value by remember { mutableStateOf(TextFieldValue("")) }
+    var subject by rememberSaveable { mutableStateOf(initialSubject) }
+    var value by remember {
+        mutableStateOf(TextFieldValue(initialMessage, TextRange(initialMessage.length)))
+    }
     var quote by remember { mutableStateOf<QuoteTarget?>(null) }
     var showSmiley by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
@@ -330,9 +344,9 @@ fun ComposeScreen(
     // 回帖时没有 fid；上传接口按版块校验，用传入的 fid，空则退回灌水区
     val uploadFid = fid.ifEmpty { "140" }
 
-    // 恢复草稿（只做一次）
+    // 恢复草稿（只做一次）；编辑模式不恢复草稿，直接用以页面带入的原文
     LaunchedEffect(vm.key) {
-        if (vm.key.isEmpty() || draftRestored) return@LaunchedEffect
+        if (vm.key.isEmpty() || draftRestored || isEdit) return@LaunchedEffect
         draftRestored = true
         val saved = vm.restore()
         if (saved != null) {
@@ -343,7 +357,7 @@ fun ComposeScreen(
             restoredNotice = true
         } else if (replyPid.isNotEmpty()) {
             // 从楼层「回复」进来：自动取该楼内容作为引用
-            vm.loadQuote(tid, replyPid)?.let { quote = it }
+            vm.loadQuote(tid, replyPid, fid)?.let { quote = it }
         }
     }
 
@@ -389,7 +403,11 @@ fun ComposeScreen(
     Scaffold(topBar = {
         BackBar(
             nav,
-            title = if (isReply) "回复" else "发帖",
+            title = when {
+                isEdit -> "编辑"
+                isReply -> "回复"
+                else -> "发帖"
+            },
             onBack = { if (dirty) showExitConfirm = true else nav.popBackStack() },
         ) {
             TextButton(
@@ -397,7 +415,13 @@ fun ComposeScreen(
                 enabled = !vm.sending && vm.uploading == 0,
             ) {
                 if (vm.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text(if (isReply) "回复" else "发布")
+                else Text(
+                    when {
+                        isEdit -> "保存"
+                        isReply -> "回复"
+                        else -> "发布"
+                    },
+                )
             }
         }
     }) { pad ->
@@ -424,8 +448,8 @@ fun ComposeScreen(
                     }
                 }
 
-                // 分类（仅发帖）
-                if (!isReply && vm.types.isNotEmpty()) {
+                // 分类（仅发帖；编辑不改分类，站点编辑页也不提供）
+                if (!isReply && !isEdit && vm.types.isNotEmpty()) {
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -442,7 +466,7 @@ fun ComposeScreen(
                     OutlinedTextField(
                         value = subject,
                         onValueChange = { if (it.length <= 80) subject = it },
-                        label = { Text(if (vm.typeRequired) "标题（必填）" else "标题") },
+                        label = { Text(if (vm.typeRequired && !isEdit) "标题（必填）" else "标题") },
                         singleLine = true,
                         supportingText = { Text("${subject.length}/80", style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.fillMaxWidth(),

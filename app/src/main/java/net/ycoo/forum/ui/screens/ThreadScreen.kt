@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -91,6 +92,7 @@ import net.ycoo.forum.domain.interaction.ActionResult
 import net.ycoo.forum.domain.interaction.InteractionRepository
 import net.ycoo.forum.domain.library.MyContentRepository
 import net.ycoo.forum.data.Session
+import net.ycoo.forum.ui.EditSeed
 import net.ycoo.forum.di.AppContainer
 import net.ycoo.forum.domain.commerce.UnlockOutcome
 import net.ycoo.forum.domain.commerce.UnlockRepository
@@ -454,6 +456,21 @@ fun ThreadScreen(
                                         nav.navigate(Routes.reply(tid, post.pid.value, vm.info?.fid?.value.orEmpty()))
                                     }
                                 },
+                                canEdit = Session.state.value.uid.isNotEmpty() && post.authorId.value == Session.state.value.uid,
+                                onEdit = {
+                                    val fid = vm.info?.fid?.value.orEmpty()
+                                    if (post.isPaywallPlaceholder) {
+                                        vm.toast = "未购买的内容无法编辑"
+                                    } else {
+                                        // 首楼编辑要带标题（站点标题属于主题，不在楼层面）
+                                        val isFirst = post.position == 1
+                                        EditSeed.put(
+                                            subject = if (isFirst) vm.info?.subject.orEmpty() else "",
+                                            message = post.message,
+                                        )
+                                        nav.navigate(Routes.edit(tid, post.pid.value, fid))
+                                    }
+                                },
                                 onLocked = { requireLogin { showReply = true } },
                                 onPayWeb = { requireLogin { showBuy = true } },
                                 onDownload = { downloadAtt(it) },
@@ -586,6 +603,9 @@ private fun PostItem(
     onDownload: (AttachmentRef) -> Unit,
     onImport: (AttachmentRef) -> Unit,
     onImportUrl: (String) -> Unit,
+    /** 本人发的楼层才能编辑 */
+    canEdit: Boolean = false,
+    onEdit: () -> Unit = {},
     /** 该楼层是最佳答案时为对应的悬赏答案对象，用于标记 / 遮罩 */
     answer: BountyAnswer? = null,
     payLabel: String? = null,
@@ -697,6 +717,12 @@ private fun PostItem(
             for (f in files) AttachmentRow(f, onDownload = { onDownload(f) }, onImport = { onImport(f) }, onOpen = { uri.openUri(f.url) })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (canEdit) {
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, null, Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp)); Text("编辑")
+                }
+            }
             TextButton(onClick = onReply) {
                 Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("回复")
             }

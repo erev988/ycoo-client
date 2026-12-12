@@ -35,8 +35,11 @@ class PrefsDraftStore(context: Context) : DraftStore {
             draft.quote?.let { q ->
                 put("qPid", q.pid.value)
                 put("qAuthor", q.author)
-                put("qAuthorId", q.authorId.value)
                 put("qExcerpt", q.excerpt)
+                // 引用能否带上取决于服务端字段，必须一起存，否则草稿恢复后引用失效
+                put("qNoticeAuthor", q.fields.noticeAuthor)
+                put("qNoticeTrim", q.fields.noticeTrimStr)
+                put("qNoticeMsg", q.fields.noticeAuthorMsg)
             }
         }
         prefs.edit().putString(key, o.toString()).apply()
@@ -56,8 +59,12 @@ class PrefsDraftStore(context: Context) : DraftStore {
                     net.ycoo.forum.core.model.QuoteTarget(
                         pid = net.ycoo.forum.core.model.Pid(pid),
                         author = o.optString("qAuthor"),
-                        authorId = net.ycoo.forum.core.model.Uid(o.optString("qAuthorId")),
                         excerpt = o.optString("qExcerpt"),
+                        fields = net.ycoo.forum.core.model.QuoteFields(
+                            noticeAuthor = o.optString("qNoticeAuthor"),
+                            noticeTrimStr = o.optString("qNoticeTrim"),
+                            noticeAuthorMsg = o.optString("qNoticeMsg"),
+                        ),
                     )
                 },
                 options = ThreadOptions(
