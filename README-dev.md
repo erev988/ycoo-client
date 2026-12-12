@@ -363,9 +363,12 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 
 样式选的是**极简左边框**（无底色）：
 
-- 2dp 左边框，上下各留 4dp 内缩（不顶满，避免像表格边）
-- 作者行 labelSmall + faint 色
-- 被引正文 bodySmall + 比正文淡一档，最多 6 行
+- 2dp 左边框（`variant` 色），上下各留 4dp 内缩（不顶满，避免像表格边）
+- 作者行 labelSmall + `faint` 色
+- 被引正文 bodySmall + `variant` 色（比正文淡一档），最多 6 行
+
+竖条与引用正文都用 `variant` 而不是点缀色：引用只是「转述别人的话」，
+不该和点赞、发布这类主操作抢注意力。
 
 为什么不用底色块：引用块底色与卡片白底只差约 4% 明度，铺在长回复里
 反而变成一块脏色；早期还把作者行和正文用了同一个灰色，整块糊成一团。

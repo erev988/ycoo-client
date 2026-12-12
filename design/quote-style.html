@@ -3,76 +3,86 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>引用样式 · 方案 C 定稿</title>
+<title>引用样式 · 方案 C</title>
 <style>
-  :root{
-    --bg:#F4F5F7; --card:#FFFFFF; --cardHigh:#ECEFF4;
-    --sunken:#E7EAEF; --ink:#1E2228; --variant:#5C6672; --faint:#8A929C;
-    --accent:#5B6B7C; --accentContainer:#E4E9EF; --accentSoft:#42505F;
-    --outlineVariant:#E5E8EE;
-    --quoteBar:#7C8794; --quoteHeader:#8A929C; --quoteText:#6B7480;
-  }
+  /* 以下所有色值逐字取自 App 的 PaletteColors 定义，未做任何调整 */
+  body.slate{--bg:#F4F5F7;--card:#FFFFFF;--cardHigh:#ECEFF4;--sunken:#E7EAEF;
+    --ink:#1E2228;--variant:#5C6672;--faint:#8A929C;--accent:#5B6B7C;
+    --accentContainer:#E4E9EF;--accentSoft:#42505F;--hair:#E5E8EE}
+  body.warm{--bg:#F5F3EF;--card:#FFFEFB;--cardHigh:#FFF6E7;--sunken:#EDE9E2;
+    --ink:#1C1B18;--variant:#6E6A61;--faint:#9A958B;--accent:#C8862B;
+    --accentContainer:#F7E7C6;--accentSoft:#8A5A12;--hair:#ECE7DF}
+  body.slateDark{--bg:#101317;--card:#181C21;--cardHigh:#1E242B;--sunken:#12161B;
+    --ink:#E6EAEF;--variant:#9AA4B0;--faint:#6B7683;--accent:#8FA3B8;
+    --accentContainer:#223040;--accentSoft:#AEC2D6;--hair:#20262E}
+  body.warmDark{--bg:#121110;--card:#1C1B18;--cardHigh:#272320;--sunken:#141312;
+    --ink:#ECE8E1;--variant:#A8A298;--faint:#77726A;--accent:#E0A24A;
+    --accentContainer:#3A2C14;--accentSoft:#F0C57F;--hair:#2A2724}
+  /* 引用竖条用 variant，作者行用 faint，被引正文用 variant */
+
   *{box-sizing:border-box;-webkit-text-size-adjust:100%}
   body{
     margin:0;background:var(--bg);color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
-    line-height:1.6;padding:20px 14px 60px;
+    line-height:1.6;padding:16px 14px 60px;transition:background .2s,color .2s;
   }
-  .wrap{max-width:760px;margin:0 auto}
-  h1{font-size:19px;margin:0 0 6px;letter-spacing:-.01em}
-  .sub{color:var(--faint);font-size:13px;margin:0 0 22px}
+  .wrap{max-width:720px;margin:0 auto}
+  h1{font-size:18px;margin:0 0 4px;letter-spacing:-.01em}
+  .sub{color:var(--faint);font-size:12.5px;margin:0 0 16px}
+
+  .bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+  .bar button{
+    font:inherit;font-size:12px;padding:6px 12px;border-radius:8px;cursor:pointer;
+    background:var(--card);color:var(--variant);border:1px solid var(--hair);
+  }
+  .bar button.on{background:var(--accentContainer);color:var(--accentSoft);border-color:var(--accentSoft)}
+
   .card{
-    background:var(--card);border:1px solid var(--outlineVariant);border-radius:18px;
-    padding:14px 16px;box-shadow:0 1px 2px rgba(20,30,45,.06);margin-bottom:14px;
+    background:var(--card);border:1px solid var(--hair);border-radius:18px;
+    padding:14px 16px;box-shadow:0 1px 2px rgba(20,30,45,.06);margin-bottom:12px;
   }
   .card.op{background:var(--cardHigh)}
   .head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-  .avatar{
-    width:34px;height:34px;border-radius:50%;background:var(--accentContainer);
-    color:var(--accentSoft);display:grid;place-items:center;font-size:13px;font-weight:600;flex:0 0 auto;
-  }
+  .avatar{width:34px;height:34px;border-radius:50%;background:var(--accentContainer);
+    color:var(--accentSoft);display:grid;place-items:center;font-size:13px;font-weight:600;flex:0 0 auto}
   .name{font-size:13.5px;font-weight:600;line-height:1.3}
   .time{font-size:11px;color:var(--faint);line-height:1.4}
   .floor{margin-left:auto;font-size:12px;color:var(--faint)}
-  .floor.op{color:var(--accent);font-weight:600}
+  .floor.op{color:var(--accentSoft);font-weight:600}
   .body{font-size:14px;color:var(--ink)}
   .body p{margin:0 0 8px}
   .body p:last-child{margin-bottom:0}
   .acts{display:flex;justify-content:flex-end;gap:4px;margin-top:10px}
   .act{font-size:12.5px;color:var(--variant);padding:5px 10px;border-radius:8px}
 
-  /* ===== 方案 C：极简左边框（与 App QuoteCard 一致） ===== */
-  .q{
-    position:relative;margin:6px 0;padding:1px 0 1px 10px;
-  }
+  /* ===== 引用块：与 App QuoteCard 一一对应 ===== */
+  .q{position:relative;margin:6px 0;padding:1px 2px 1px 10px}
   .q::before{
     content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;
-    background:var(--quoteBar);border-radius:1px;
+    background:var(--variant);border-radius:1px;   /* quoteBar = variant */
   }
-  .q .who{font-size:11px;color:var(--quoteHeader);margin-bottom:3px;
-          white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .q .txt{font-size:12px;color:var(--quoteText)}
+  .q .who{
+    font-size:11px;color:var(--faint);margin-bottom:3px;   /* quoteHeader = faint, labelSmall */
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .q .txt{font-size:12px;color:var(--variant)}              /* quoteText = variant, bodySmall */
 
-  .banner{
-    background:#EEF6EF;border:1px solid #CFE5D4;border-radius:10px;
-    padding:11px 13px;font-size:12.8px;color:#1F5132;margin:0 0 24px;
-  }
-  .banner b{color:#154025}
-  .banner code{background:#DCEBE0;padding:1px 5px;border-radius:4px;font-size:11.5px}
-  .label{font-size:12px;color:var(--faint);margin:26px 0 8px;font-weight:600;letter-spacing:.03em}
+  .tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:5px;
+    background:var(--accentContainer);color:var(--accentSoft);margin-left:6px}
+  .label{font-size:11.5px;color:var(--faint);margin:22px 0 8px;font-weight:600;letter-spacing:.04em}
 </style>
 </head>
-<body>
+<body class="slate">
 <div class="wrap">
 
-  <h1>引用样式 · 方案 C 定稿</h1>
-  <p class="sub">按你选的极简左边框实现。下面是改完后 App 里的真实观感。</p>
+  <h1>引用样式 · 方案 C</h1>
+  <p class="sub">色值逐字取自 App 主题定义，未做任何修饰。切换配色可看深浅模式下的效果。</p>
 
-  <div class="banner">
-    <b>顺带修了个真 bug：</b>之前所有引用都显示不对，是因为代码只认
-    <code>&lt;blockquote&gt;</code>，但站点移动接口实际返回的是
-    <code>&lt;div class="reply_wrap"&gt;</code>。引用块从没被识别过，
-    一直被当普通正文渲染——所以你看到的就是「<code>[quote][url=forum.php?mod=redirect</code>」这种残缺原文。
+  <div class="bar">
+    <button data-c="slate" class="on">Slate 浅色</button>
+    <button data-c="warm">Warm 浅色</button>
+    <button data-c="slateDark">Slate 深色</button>
+    <button data-c="warmDark">Warm 深色</button>
   </div>
 
   <p class="label">单楼引用</p>
@@ -92,7 +102,7 @@
     <div class="acts"><span class="act">编辑</span><span class="act">回复</span></div>
   </div>
 
-  <p class="label">连续互相引用（最容易糊的场景）</p>
+  <p class="label">连续互相引用</p>
   <div class="card op">
     <div class="head">
       <div class="avatar">白</div>
@@ -135,7 +145,7 @@
     <div class="acts"><span class="act">编辑</span><span class="act">回复</span></div>
   </div>
 
-  <p class="label">长引用（会被截到 6 行）</p>
+  <p class="label">长引用（截断到 6 行）</p>
   <div class="card">
     <div class="head">
       <div class="avatar">陈</div>
@@ -155,5 +165,13 @@
   </div>
 
 </div>
+<script>
+document.querySelectorAll('.bar button').forEach(b=>{
+  b.onclick=()=>{
+    document.body.className=b.dataset.c;
+    document.querySelectorAll('.bar button').forEach(x=>x.classList.toggle('on',x===b));
+  };
+});
+</script>
 </body>
 </html>

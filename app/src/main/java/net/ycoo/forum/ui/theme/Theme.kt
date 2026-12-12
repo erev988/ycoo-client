@@ -29,18 +29,23 @@ data class YcooExtra(
     val cardHigh: Color,
     val sunken: Color,
     val faint: Color,
+    /** 次级文字色；引用正文与竖条都用它，与正文（[ink]/onSurface）拉开层次 */
+    val variant: Color,
     val amber: Color,      // 主点缀
     val onAmber: Color,
     val amberSoft: Color,
     val hairline: Color,
-    /** 引用块底色：比卡片深一层，但不抢正文主次 */
-    val quoteBg: Color = sunken,
-    /** 引用块左侧竖条，用点缀色提亮 */
-    val quoteBar: Color = amberSoft,
-    /** 引用块作者行（小一号、淡化） */
+    /**
+     * 引用块的左侧竖条。
+     *
+     * 用 [variant] 而不是点缀色：引用只是「转述别人的话」，
+     * 不应和主操作（点赞、发布）抢注意力。
+     */
+    val quoteBar: Color = variant,
+    /** 引用块作者行（小一号、明显淡于正文） */
     val quoteHeader: Color = faint,
-    /** 引用块被引用的正文（比正文淡，表明不是本人发言） */
-    val quoteText: Color = faint,
+    /** 被引用的正文：比正文本色淡一档，表明不是本人发言，但保持可读 */
+    val quoteText: Color = variant,
 )
 
 val LocalYcooExtra = staticCompositionLocalOf {
@@ -79,7 +84,7 @@ object ThemeController {
 
 private fun PaletteColors.toExtra() = YcooExtra(
     background = background, card = surface, cardHigh = surfaceHigh, sunken = sunken,
-    faint = faint, amber = accent, onAmber = onAccent, amberSoft = accentSoft, hairline = outlineVariant,
+    faint = faint, variant = variant, amber = accent, onAmber = onAccent, amberSoft = accentSoft, hairline = outlineVariant,
 )
 
 private fun PaletteColors.toColorScheme(dark: Boolean): ColorScheme {
