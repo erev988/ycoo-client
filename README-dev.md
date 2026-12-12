@@ -183,7 +183,8 @@ Page(kept, curPage, perPage, hasMorePages(raw.size, curPage, perPage, total))
 
 ## 测试
 
-59 个 JVM 单测，无 Android 依赖。覆盖 mapper 翻译、6 个 scraper、错误映射、访问不变量、会话信号、分页判定。
+124 个 JVM 单测，无 Android 依赖。覆盖 mapper 翻译、scraper（含引用块与表单抓取）、
+错误映射、访问不变量、会话信号、分页判定、BBCode 编辑器、引用块拆分。
 
 **fixture 两个坑**
 
@@ -199,7 +200,9 @@ Page(kept, curPage, perPage, hasMorePages(raw.size, curPage, perPage, total))
 | 工作流 | 触发 | 内容 |
 |---|---|---|
 | `android-ci.yml` | push / PR / 手动 | `testDebugUnitTest` → `assembleDebug`，上传 APK 与报告 |
-| `build.yml` | push main、`v*` tag、手动 | debug + release 构建，打 tag 时发布 Release |
+| `build.yml` | push main、`v*` tag、手动 | release 构建，打 tag 或手动触发时发 Release |
+
+**CI 不上传 artifact**：Pongo 账号 Actions 存储配额耗尽会导致发版失败，只跑 `assembleRelease` 并发 Release。
 
 **不要用 `android-actions/setup-android`**：它固定的 cmdline-tools 版本与 runner 镜像内置的冲突，`--licenses` 退出码 1。直接用预装路径：
 
@@ -226,6 +229,7 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 - [ ] 未新增「刷新会话」的调用点；改了 `parseEnvelope` 就跑 `SessionSignalTest`
 - [ ] 深色页面顶栏配色与图标 tint 一致
 - [ ] 动了 `ui/screens/*` 就把 tab 和入口实际点一遍（闪退编译期不报）
+- [ ] 改了解析路径就在**真实数据**上验证（fixture 过了不代表真实结构对）
 - [ ] 本地 `testDebugUnitTest` + `assembleDebug` 通过
 
 ---
