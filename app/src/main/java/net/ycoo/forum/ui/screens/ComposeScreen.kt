@@ -532,6 +532,7 @@ fun ComposeScreen(
                 if (!isReply) {
                     val summary = buildList {
                         if (vm.options.hideUntilReply) add("回复可见")
+                        if (vm.options.repliesAuthorOnly) add("回帖仅作者可见")
                         if (vm.options.readPerm > 0) add("权限 ${vm.options.readPerm}")
                         if (vm.options.price > 0) add("售价 ${vm.options.price}")
                         if (vm.options.tags.isNotBlank()) add("标签")
@@ -757,7 +758,6 @@ private fun ThreadOptionsSheet(
     onDismiss: () -> Unit,
 ) {
     val extra = LocalYcooExtra.current
-    var readPerm by remember { mutableStateOf(options.readPerm.toString()) }
     var price by remember { mutableStateOf(options.price.toString()) }
     var tags by remember { mutableStateOf(options.tags) }
 
@@ -765,28 +765,47 @@ private fun ThreadOptionsSheet(
         Text("帖子选项", style = MaterialTheme.typography.titleMedium)
         Text("以下选项会直接影响其他用户能否看到内容，请谨慎设置。", style = MaterialTheme.typography.labelSmall, color = extra.faint)
 
-        // 回复可见
+        // 回复后可见正文（走裸 [hide] 标签）
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Lock, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("回复后可见", style = MaterialTheme.typography.bodyMedium)
-                Text("正文只有回复过的用户能看到", style = MaterialTheme.typography.labelSmall, color = extra.faint)
+                Text("正文包进 [hide]，未回复者看不到", style = MaterialTheme.typography.labelSmall, color = extra.faint)
             }
             Switch(checked = options.hideUntilReply, onCheckedChange = { onChange(options.copy(hideUntilReply = it)) })
         }
 
-        OutlinedTextField(
-            value = readPerm, onValueChange = { v ->
-                readPerm = v.filter { it.isDigit() }.take(3)
-                onChange(options.copy(readPerm = readPerm.toIntOrNull() ?: 0))
-            },
-            label = { Text("阅读权限") },
-            placeholder = { Text("0 = 不限制") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // 回帖仅作者可见（hiddenreplies，与上面不是一回事）
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Lock, null, Modifier.size(18.dp), tint = extra.faint)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("回帖仅作者可见", style = MaterialTheme.typography.bodyMedium)
+                Text("别人的回复只有你能看到", style = MaterialTheme.typography.labelSmall, color = extra.faint)
+            }
+            Switch(checked = options.repliesAuthorOnly, onCheckedChange = { onChange(options.copy(repliesAuthorOnly = it)) })
+        }
+
+        // 阅读权限：站点是固定档位（不限 / 童生 10 / 秀才 20 …），不是任意数字
+        Column {
+            Text("阅读权限", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                for ((perm, name) in READ_PERM_TIERS) {
+                    FilterChip(
+                        selected = options.readPerm == perm,
+                        onClick = { onChange(options.copy(readPerm = perm)) },
+                        label = { Text(name) },
+                    )
+                }
+            }
+            Text(
+                "需要达到该等级才能查看，不限制时选「不限」",
+                style = MaterialTheme.typography.labelSmall,
+                color = extra.faint,
+            )
+        }
 
         OutlinedTextField(
             value = price, onValueChange = { v ->
@@ -841,3 +860,20 @@ private fun SmileyPanel(groups: List<List<SmileyView>>, onPick: (String) -> Unit
 
 /** 接口给的是正则写法：/\\:loveliness\\:/ → :loveliness: */
 fun smileyCode(raw: String): String = raw.removePrefix("/").removeSuffix("/").replace("\\", "")
+
+/**
+ * 阅读权限档位。
+ *
+ * 站点发帖页的 readperm 是 `<select>`（不限 / QQ游客 / 童生 10 / 秀才 20 /
+ * 举人 30 / 进士 40 / 探花 50 / 榜眼 60），不是任意数字输入，
+ * 所以客户端也照档位给，避免用户填一个站点不认的值。
+ */
+private val READ_PERM_TIERS = listOf(
+    0 to "不限",
+    10 to "童生",
+    20 to "秀才",
+    30 to "举人",
+    40 to "进士",
+    50 to "探花",
+    60 to "榜眼",
+)

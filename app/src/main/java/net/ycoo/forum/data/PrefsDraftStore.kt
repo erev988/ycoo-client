@@ -28,6 +28,7 @@ class PrefsDraftStore(context: Context) : DraftStore {
             put("message", draft.message)
             draft.typeId?.let { put("typeId", it) }
             put("hide", draft.options.hideUntilReply)
+            put("repliesAuthorOnly", draft.options.repliesAuthorOnly)
             put("readPerm", draft.options.readPerm)
             put("price", draft.options.price)
             put("tags", draft.options.tags)
@@ -69,6 +70,7 @@ class PrefsDraftStore(context: Context) : DraftStore {
                 },
                 options = ThreadOptions(
                     hideUntilReply = o.optBoolean("hide"),
+                    repliesAuthorOnly = o.optBoolean("repliesAuthorOnly"),
                     readPerm = o.optInt("readPerm"),
                     price = o.optInt("price"),
                     tags = o.optString("tags"),

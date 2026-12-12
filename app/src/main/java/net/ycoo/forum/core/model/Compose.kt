@@ -7,8 +7,21 @@ package net.ycoo.forum.core.model
  * 所以每一项都在 [ComposeDraft] 里默认关闭，必须用户显式打开。
  */
 data class ThreadOptions(
-    /** 回复后才可见（hiddenreplies=1）。正文整体放入 [hide] 标签，未回复者看不到 */
+    /**
+     * 正文隐藏，回复后才可见。
+     *
+     * 实现方式是正文包 `[hide]…[/hide]`（裸标签，不带参数）——
+     * 站点编辑器工具栏的 JS 就是这样拼的，不填积分和天数时默认为回复可见。
+     * **注意不要和 [repliesAuthorOnly] 搞混**，两者是不同机制。
+     */
     val hideUntilReply: Boolean = false,
+    /**
+     * 回帖仅作者可见（表单字段 `hiddenreplies=1`）。
+     *
+     * 实测语义：它控制的是**别人回的帖子**只有作者能看到，
+     * 跟首楼正文是否隐藏无关（曾误以为它能隐藏正文，实测证伪）。
+     */
+    val repliesAuthorOnly: Boolean = false,
     /** 阅读权限：需要多少阅读权限才能看，0 表示不限 */
     val readPerm: Int = 0,
     /** 主题售价（星币），0 表示免费 */

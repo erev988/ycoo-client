@@ -106,7 +106,7 @@ class ComposeActions(
             if (o.tags.isNotBlank()) form["tags"] = o.tags
             form["price"] = o.price.toString()
             form["readperm"] = o.readPerm.toString()
-            form["hiddenreplies"] = if (o.hideUntilReply) "1" else "0"
+            form["hiddenreplies"] = if (o.repliesAuthorOnly) "1" else "0"
             form["usesig"] = if (o.useSignature) "1" else "0"
         }
         attachIds.forEach { form["attachnew[$it][description]"] = "" }
@@ -125,7 +125,8 @@ class ComposeActions(
     suspend fun newThread(draft: ComposeDraft, attachIds: List<String>): Tid {
         val o = draft.options
         val body = buildString {
-            // 回复可见：整段包进 [hide]，未回复者只能看到标签外的内容
+            // 回复可见：整段包进裸 [hide]（不填积分/天数即“回复可见”）。
+            // 注意：不要同时依赖 hiddenreplies，那是“回帖仅作者可见”，另一回事。
             if (o.hideUntilReply && draft.message.isNotBlank()) {
                 append("[hide]").append(draft.message).append("[/hide]")
             } else {
@@ -142,6 +143,7 @@ class ComposeActions(
         if (o.tags.isNotBlank()) form["tags"] = o.tags
         if (o.readPerm > 0) form["readperm"] = o.readPerm.toString()
         if (o.price > 0) form["price"] = o.price.toString()
+        if (o.repliesAuthorOnly) form["hiddenreplies"] = "1"
         if (o.useSignature) form["usesig"] = "1"
         attachIds.forEach { form["attachnew[$it][description]"] = "" }
 

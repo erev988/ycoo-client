@@ -20,8 +20,8 @@ android {
         applicationId = "net.ycoo.forum"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
-        versionName = "0.50.0"
+        versionCode = 53
+        versionName = "0.51.0"
     }
 
     // 正式签名：CI / 本地通过环境变量提供 keystore；缺省时退回 debug 签名（仅本地调试用）。

@@ -33,6 +33,14 @@ data class YcooExtra(
     val onAmber: Color,
     val amberSoft: Color,
     val hairline: Color,
+    /** 引用块底色：比卡片深一层，但不抢正文主次 */
+    val quoteBg: Color = sunken,
+    /** 引用块左侧竖条，用点缀色提亮 */
+    val quoteBar: Color = amberSoft,
+    /** 引用块作者行（小一号、淡化） */
+    val quoteHeader: Color = faint,
+    /** 引用块被引用的正文（比正文淡，表明不是本人发言） */
+    val quoteText: Color = faint,
 )
 
 val LocalYcooExtra = staticCompositionLocalOf {

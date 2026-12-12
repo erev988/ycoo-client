@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,11 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * 帖子正文 HTML → 块列表。实测正文里只有 br/div.img/img/a/div.locked/strong/script（2026-11 抽样 20 帖），
@@ -50,10 +56,44 @@ sealed interface Block {
     data class Text(val text: AnnotatedString) : Block
     data class Image(val url: String, val smiley: Boolean) : Block
     data class Locked(val text: String) : Block
-    data class Quote(val text: AnnotatedString) : Block
+
+    /**
+     * 被引用的楼。
+     *
+     * Discuz 的引用结构是「头部（作者 发表于 时间）+ <br> + 正文」，
+     * 所以拆成 [header] 与 [text] 两部分：卡片里作者行要明显比正文弱，
+     * 否则引用和正式回复混在一起分不清（用户的抱怨）。
+     */
+    data class Quote(
+        val header: String,
+        val text: AnnotatedString,
+    ) : Block
 }
 
 private val blockTags = setOf("div", "p", "blockquote", "table", "tr", "li", "ul", "ol", "h1", "h2", "h3", "h4", "pre", "center")
+
+/**
+ * 拆出「引用块」的作者行与正文。
+ *
+ * Discuz 引用块里的文字形态是：
+ * `回复 Seeker 发表于 2026-12-12 20:15\n722722`
+ * 第一行是头部（含链接文字时可能更长），之后才是被引用的正文。
+ * 找不到明显分隔时就整段当正文，不丢内容。
+ */
+internal fun splitQuote(raw: String): Block.Quote {
+    val text = raw.trim()
+    val nl = text.indexOf('\n')
+    if (nl <= 0 || nl >= text.length - 1) return Block.Quote(header = "", text = AnnotatedString(text))
+    val head = text.substring(0, nl).trim()
+    val bodyRaw = text.substring(nl + 1).trim()
+    // 头部应含作者与时间特征，否则视为普通换行（不误拆）
+    val looksHeader = head.contains("发表于") || head.length <= 40
+    return if (looksHeader && bodyRaw.isNotEmpty()) {
+        Block.Quote(header = head, text = AnnotatedString(bodyRaw))
+    } else {
+        Block.Quote(header = "", text = AnnotatedString(text))
+    }
+}
 
 fun parseHtml(html: String, linkColor: Color): List<Block> {
     val doc = Jsoup.parseBodyFragment(html, "https://ycoo.net/")
@@ -90,7 +130,7 @@ fun parseHtml(html: String, linkColor: Color): List<Block> {
                         flush()
                         val q = AnnotatedString.Builder(); inline(node, q, linkColor)
                         val txt = q.toAnnotatedString()
-                        if (txt.text.isNotBlank()) out += Block.Quote(txt)
+                        if (txt.text.isNotBlank()) out += splitQuote(txt.text)
                     }
                     tag == "a" -> {
                         val href = node.absUrl("href")
@@ -198,11 +238,57 @@ fun HtmlContent(
                     modifier = Modifier.weight(1f),
                 )
             }
-            is Block.Quote -> Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(6.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            ) { Text(b.text, Modifier.padding(10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            is Block.Quote -> QuoteCard(b)
+        }
+    }
+}
+
+/**
+ * 引用卡片。
+ *
+ * 目标是「一眼能看出这是引用而不是本人发言」，所以做了三重区分：
+ * 左侧竖条（引用标志）、内缩的底色块、作者行小一号且淡化。
+ * 单纯给个淡底色不够——长回复里引用和正文混排，用户根本分不清。
+ */
+@Composable
+private fun QuoteCard(q: Block.Quote) {
+    val extra = net.ycoo.forum.ui.theme.LocalYcooExtra.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(extra.quoteBg),
+    ) {
+        // 左侧竖条：引用块最直观的识别标志
+        Box(
+            Modifier.width(3.dp).fillMaxHeight().background(extra.quoteBar),
+        )
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            if (q.header.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Reply,
+                        contentDescription = null,
+                        Modifier.size(12.dp),
+                        tint = extra.quoteBar,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        q.header,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = extra.quoteHeader,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+            Text(
+                q.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = extra.quoteText,
+                maxLines = 6,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
