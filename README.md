@@ -1,4 +1,4 @@
-# 源论坛 · Android 客户端
+# 源论坛-ycoo.net · Android 客户端
 
 [源社区（ycoo.net）](https://ycoo.net) 的**非官方**第三方 Android 客户端，Kotlin + Jetpack Compose 全原生实现。
 
@@ -88,7 +88,7 @@
 
 ```bash
 git clone <本仓库地址>
-cd ycoo-client
+cd ycoo-forum
 
 ./gradlew :app:assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk

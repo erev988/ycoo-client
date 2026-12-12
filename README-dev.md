@@ -1,4 +1,4 @@
-# 源论坛 Android 客户端 · 开发手册
+# 源论坛-ycoo.net · 开发手册
 
 面向改代码的人。使用者请看 [README.md](README.md)。
 

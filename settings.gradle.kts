@@ -17,5 +17,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "ycoo-forum"
+rootProject.name = "ycoo-client"
 include(":app")
