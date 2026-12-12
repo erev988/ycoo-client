@@ -47,6 +47,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 
 /**
  * 帖子正文 HTML → 块列表。实测正文里只有 br/div.img/img/a/div.locked/strong/script（2026-11 抽样 20 帖），
@@ -126,7 +129,7 @@ fun parseHtml(html: String, linkColor: Color): List<Block> {
                         flush(); out += Block.Image(src, smiley)
                     }
                     node.hasClass("locked") -> { flush(); out += Block.Locked(node.text()) }
-                    tag == "blockquote" || node.hasClass("quote") -> {
+                    tag == "blockquote" || node.hasClass("quote") || node.hasClass("reply_wrap") -> {
                         flush()
                         val q = AnnotatedString.Builder(); inline(node, q, linkColor)
                         val txt = q.toAnnotatedString()
@@ -244,51 +247,45 @@ fun HtmlContent(
 }
 
 /**
- * 引用卡片。
+ * 引用卡片（方案 C：极简左边框，无底色）。
  *
- * 目标是「一眼能看出这是引用而不是本人发言」，所以做了三重区分：
- * 左侧竖条（引用标志）、内缩的底色块、作者行小一号且淡化。
- * 单纯给个淡底色不够——长回复里引用和正文混排，用户根本分不清。
+ * 为什么没用底色块：引用块底色与卡片白底只差 4% 明度，铺在长回复里
+ * 反而变成一块脏色；只留一条左边框 + 淡字色，靠留白区分层次，
+ * 楼层密集时不吵。
  */
 @Composable
 private fun QuoteCard(q: Block.Quote) {
     val extra = net.ycoo.forum.ui.theme.LocalYcooExtra.current
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(extra.quoteBg),
-    ) {
-        // 左侧竖条：引用块最直观的识别标志
-        Box(
-            Modifier.width(3.dp).fillMaxHeight().background(extra.quoteBar),
-        )
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            if (q.header.isNotBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Reply,
-                        contentDescription = null,
-                        Modifier.size(12.dp),
-                        tint = extra.quoteBar,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        q.header,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = extra.quoteHeader,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .drawBehind {
+                val w = 2.dp.toPx()
+                val inset = 4.dp.toPx()
+                drawRect(
+                    color = extra.quoteBar,
+                    topLeft = Offset(0f, inset),
+                    size = Size(w, size.height - inset * 2),
+                )
             }
+            .padding(start = 10.dp, end = 2.dp),
+    ) {
+        if (q.header.isNotBlank()) {
             Text(
-                q.text,
-                style = MaterialTheme.typography.bodySmall,
-                color = extra.quoteText,
-                maxLines = 6,
+                q.header,
+                style = MaterialTheme.typography.labelSmall,
+                color = extra.quoteHeader,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(3.dp))
         }
+        Text(
+            q.text,
+            style = MaterialTheme.typography.bodySmall,
+            color = extra.quoteText,
+            maxLines = 6,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
