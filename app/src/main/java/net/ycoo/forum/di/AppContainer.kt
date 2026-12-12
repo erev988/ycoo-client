@@ -7,6 +7,8 @@ import net.ycoo.forum.data.local.BlocklistPolicy
 import net.ycoo.forum.data.local.PrefsBlocklistRepository
 import net.ycoo.forum.data.local.PrefsDownloadRepository
 import net.ycoo.forum.data.local.PrefsFeedPreference
+import net.ycoo.forum.data.PrefsDraftStore
+import net.ycoo.forum.domain.content.DraftStore
 import net.ycoo.forum.data.local.PrefsHistoryStore
 import net.ycoo.forum.data.local.SiteLinksImpl
 import net.ycoo.forum.data.local.HistoryRecorder
@@ -73,6 +75,7 @@ object AppContainer {
     private var _history: HistoryStore? = null
     private var _downloads: DownloadRepository? = null
     private var _blocklist: BlocklistRepository? = null
+    private var _drafts: DraftStore? = null
     private var _siteLinks: SiteLinks? = null
     private var _feedPreference: FeedPreference? = null
     private var _updateChecker: UpdateChecker? = null
@@ -94,6 +97,7 @@ object AppContainer {
     val historyStore: HistoryStore get() = ready(_history)
     val downloadRepository: DownloadRepository get() = ready(_downloads)
     val blocklistRepository: BlocklistRepository get() = ready(_blocklist)
+    val draftStore: DraftStore get() = ready(_drafts)
     val siteLinks: SiteLinks get() = ready(_siteLinks)
     val feedPreference: FeedPreference get() = ready(_feedPreference)
     val updateChecker: UpdateChecker get() = ready(_updateChecker)
@@ -127,6 +131,7 @@ object AppContainer {
         val blocklistRepo = PrefsBlocklistRepository(context)
         val blockPolicy = BlocklistPolicy(blocklistRepo)
         val historyRepo = PrefsHistoryStore(context)
+        _drafts = PrefsDraftStore(context)
         val downloadRepo = PrefsDownloadRepository(context)
         val session = SessionGateImpl(client)
         val interactionActions = InteractionActions(client, session)

@@ -5,41 +5,59 @@ package net.ycoo.forum.ui.screens
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +72,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -62,39 +84,61 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import net.ycoo.forum.data.Api
+import net.ycoo.forum.core.model.BbCode
+import net.ycoo.forum.core.model.ComposeDraft
+import net.ycoo.forum.core.model.QuoteTarget
 import net.ycoo.forum.core.model.SmileyView
-import net.ycoo.forum.core.model.Tid
-import net.ycoo.forum.di.AppContainer
-import net.ycoo.forum.domain.content.ComposeRepository
-import net.ycoo.forum.domain.content.ForumRepository
+import net.ycoo.forum.core.model.ThreadOptions
 import net.ycoo.forum.data.stripHtml
+import net.ycoo.forum.di.AppContainer
+import net.ycoo.forum.domain.content.AttachmentKind
+import net.ycoo.forum.domain.content.ComposeRepository
+import net.ycoo.forum.domain.content.DraftStore
+import net.ycoo.forum.domain.content.ForumRepository
+import net.ycoo.forum.domain.content.draftKey
 import net.ycoo.forum.ui.BackBar
 import net.ycoo.forum.ui.Routes
 import net.ycoo.forum.ui.friendly
+import net.ycoo.forum.ui.theme.LocalYcooExtra
 import java.io.ByteArrayOutputStream
 
-data class Picked(val uri: Uri, val aid: String? = null, val url: String? = null, val error: String? = null)
+/** 编辑器里已上传的附件。 */
+data class Picked(
+    val uri: Uri,
+    val aid: String? = null,
+    val url: String? = null,
+    val name: String = "",
+    val error: String? = null,
+    val kind: AttachmentKind = AttachmentKind.Image,
+)
 
 class ComposeVm(
     private val compose: ComposeRepository,
     private val forums: ForumRepository,
+    private val drafts: DraftStore,
+    private val threads: net.ycoo.forum.domain.content.ThreadRepository,
 ) : ViewModel() {
     var types by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var typeRequired by mutableStateOf(false); private set
     var typeid by mutableStateOf<String?>(null)
+    var options by mutableStateOf(ThreadOptions()); private set
     val images = mutableStateListOf<Picked>()
     var uploading by mutableIntStateOf(0); private set
     var sending by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null)
     var doneTid by mutableStateOf<String?>(null); private set
     var smilies by mutableStateOf<List<List<SmileyView>>>(emptyList()); private set
+    /** 当前草稿键，用于自动存稿 */
+    var key by mutableStateOf(""); private set
     private var started = false
+    private var saveJob: kotlinx.coroutines.Job? = null
 
-    fun start(fid: String) {
+    fun start(fid: String, tid: String) {
         if (started) return; started = true
+        key = if (tid.isNotEmpty()) "reply:$tid" else "thread:$fid"
         if (fid.isNotEmpty()) viewModelScope.launch {
             runCatching { forums.page(fid, 1, net.ycoo.forum.core.model.ForumSort.Default, null) }.onSuccess {
                 types = it.types.associate { t -> t.id to stripHtml(t.name) }
@@ -104,44 +148,136 @@ class ComposeVm(
         viewModelScope.launch { runCatching { smilies = compose.smilies() } }
     }
 
+    /** 恢复上次未发出的草稿。 */
+    fun restore(): ComposeDraft? = drafts.load(key)?.takeIf { it.isDirty }
+
+    fun updateOptions(o: ThreadOptions) { options = o }
+
+    /** 内容变化后防抖存稿（600ms），避免每次按键都写盘。 */
+    fun autoSave(draft: ComposeDraft) {
+        if (key.isEmpty()) return
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(600)
+            if (draft.isDirty) drafts.save(key, draft) else drafts.clear(key)
+        }
+    }
+
+    fun discardDraft() { if (key.isNotEmpty()) drafts.clear(key) }
+
+    /**
+     * 取要引用的楼层内容。
+     *
+     * 直接调详情接口再按 pid 定位：客户端没有「按 pid 取单楼」的接口，
+     * 而被引用的楼就在第一页的情况占绝大多数，取不到则不弹引用框（不报错），
+     * 让用户照常回复。
+     */
+    suspend fun loadQuote(tid: String, pid: String): QuoteTarget? = withContext(Dispatchers.IO) {
+        runCatching {
+            val page = threads.view(tid, 1, null, false)
+            val post = page.posts.items.firstOrNull { it.pid.value == pid } ?: return@runCatching null
+            val text = net.ycoo.forum.data.stripHtml(post.message).trim()
+            QuoteTarget(
+                pid = post.pid,
+                author = post.author,
+                authorId = post.authorId,
+                excerpt = if (text.length > 200) text.take(200) + "…" else text,
+            )
+        }.getOrNull()
+    }
+
     fun addImages(ctx: android.content.Context, uris: List<Uri>, fid: String) {
-        for (u in uris) {
-            if (images.any { it.uri == u }) continue
-            images += Picked(u)
-            uploading++
-            viewModelScope.launch {
-                val r = runCatching {
-                    val bytes = withContext(Dispatchers.IO) { compressImage(ctx, u) }
-                    compose.uploadImage(fid, "img_${System.currentTimeMillis()}.jpg", "image/jpeg", bytes)
+        for (u in uris) addOne(ctx, u, fid, AttachmentKind.Image)
+    }
+
+    fun addFiles(ctx: android.content.Context, uris: List<Uri>, fid: String) {
+        for (u in uris) addOne(ctx, u, fid, AttachmentKind.File)
+    }
+
+    private fun addOne(ctx: android.content.Context, u: Uri, fid: String, kind: AttachmentKind) {
+        if (images.any { it.uri == u }) return
+        val name = displayName(ctx, u)
+        images += Picked(u, name = name, kind = kind)
+        uploading++
+        viewModelScope.launch {
+            val r = runCatching {
+                withContext(Dispatchers.IO) {
+                    if (kind == AttachmentKind.Image) {
+                        val bytes = compressImage(ctx, u)
+                        compose.uploadImage(fid, "img_${System.currentTimeMillis()}.jpg", "image/jpeg", bytes)
+                    } else {
+                        val bytes = ctx.contentResolver.openInputStream(u)?.use { it.readBytes() }
+                            ?: throw IllegalStateException("无法读取这个文件")
+                        val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
+                        compose.uploadAttachment(fid, name.ifBlank { "file" }, mime, bytes)
+                    }
                 }
-                val i = images.indexOfFirst { it.uri == u }
-                if (i >= 0) images[i] = r.fold({ Picked(u, it.aid, it.url) }, { Picked(u, error = it.friendly()) })
-                uploading--
             }
+            val i = images.indexOfFirst { it.uri == u }
+            if (i >= 0) images[i] = r.fold(
+                { images[i].copy(aid = it.aid, url = it.url) },
+                { images[i].copy(error = it.friendly()) },
+            )
+            uploading--
         }
     }
 
     fun remove(p: Picked) { images.remove(p) }
 
-    fun send(tid: String, fid: String, subject: String, message: String, replyPid: String) {
+    /** 重试失败的附件。 */
+    fun retry(ctx: android.content.Context, p: Picked, fid: String) {
+        val i = images.indexOfFirst { it.uri == p.uri }
+        if (i < 0) return
+        images[i] = images[i].copy(error = null)
+        addOne(ctx, p.uri, fid, p.kind)
+    }
+
+    fun send(draft: ComposeDraft, onError: (String) -> Unit = {}) {
         val aids = images.mapNotNull { it.aid }
-        if (message.isBlank() && aids.isEmpty()) { error = "内容不能为空"; return }
-        if (tid.isEmpty() && subject.isBlank()) { error = "请填写标题"; return }
-        if (tid.isEmpty() && typeRequired && typeid == null) { error = "这个版块要求选择分类"; return }
-        // 正文末尾引用已上传图片（API.md §2.12 实测写法）
+        if (draft.message.isBlank() && aids.isEmpty()) { error = "内容不能为空"; return }
+        if (!draft.isReply && draft.subject.isBlank()) { error = "请填写标题"; return }
+        if (!draft.isReply && typeRequired && draft.typeId == null) { error = "这个版块要求选择分类"; return }
+
+        // 正文末尾引用已上传附件：图片用 attachimg，其他文件用 attach
         val body = buildString {
-            append(message.trim())
-            for (a in aids) append("\n[attachimg]").append(a).append("[/attachimg]")
+            append(draft.message.trim())
+            for (p in images) {
+                val aid = p.aid ?: continue
+                // 用户已在正文手动引用过就不要再追加
+                if (draft.message.contains(aid)) continue
+                if (p.kind == AttachmentKind.Image) {
+                    append("\n[attachimg]").append(aid).append("[/attachimg]")
+                } else {
+                    append("\n[attach]").append(aid).append("[/attach]")
+                }
+            }
         }
         sending = true; error = null
         viewModelScope.launch {
             runCatching {
-                if (tid.isNotEmpty()) { compose.reply(tid, body, replyPid.ifEmpty { null }, aids).value.ifEmpty { tid } }
-                else compose.newThread(fid, subject.trim(), body, typeid, aids).value
-            }.onSuccess { doneTid = it }.onFailure { error = it.friendly() }
+                val d = draft.copy(message = body, options = options)
+                if (d.isReply) compose.reply(d, aids).value.ifEmpty { d.tid }
+                else compose.newThread(d, aids).value
+            }.onSuccess {
+                discardDraft()
+                doneTid = it
+            }.onFailure {
+                error = it.friendly()
+                onError(it.friendly())
+            }
             sending = false
         }
     }
+}
+
+private fun displayName(ctx: android.content.Context, uri: Uri): String {
+    val fromQuery = runCatching {
+        ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (i >= 0 && c.moveToFirst()) c.getString(i) else null
+        }
+    }.getOrNull()
+    return fromQuery ?: uri.lastPathSegment?.substringAfterLast('/') ?: "文件"
 }
 
 /** 长边压到 1920 以内、JPEG 85。服务器还会转成 webp（API.md §2.12 实测） */
@@ -168,20 +304,75 @@ fun ComposeScreen(
     fid: String,
     replyPid: String,
     vm: ComposeVm = viewModel {
-        ComposeVm(AppContainer.composeRepository, AppContainer.forumRepository)
+        ComposeVm(
+            AppContainer.composeRepository,
+            AppContainer.forumRepository,
+            AppContainer.draftStore,
+            AppContainer.threadRepository,
+        )
     },
 ) {
     val isReply = tid.isNotEmpty()
-    LaunchedEffect(Unit) { vm.start(fid) }
+    LaunchedEffect(Unit) { vm.start(fid, tid) }
     val ctx = LocalContext.current
+    val extra = LocalYcooExtra.current
+
     var subject by rememberSaveable { mutableStateOf("") }
-    var message by rememberSaveable { mutableStateOf("") }
+    var value by remember { mutableStateOf(TextFieldValue("")) }
+    var quote by remember { mutableStateOf<QuoteTarget?>(null) }
     var showSmiley by remember { mutableStateOf(false) }
+    var showOptions by remember { mutableStateOf(false) }
+    var showColor by remember { mutableStateOf(false) }
+    var showExitConfirm by remember { mutableStateOf(false) }
+    var draftRestored by remember { mutableStateOf(false) }
+    var restoredNotice by remember { mutableStateOf(false) }
+
     // 回帖时没有 fid；上传接口按版块校验，用传入的 fid，空则退回灌水区
     val uploadFid = fid.ifEmpty { "140" }
+
+    // 恢复草稿（只做一次）
+    LaunchedEffect(vm.key) {
+        if (vm.key.isEmpty() || draftRestored) return@LaunchedEffect
+        draftRestored = true
+        val saved = vm.restore()
+        if (saved != null) {
+            subject = saved.subject
+            value = TextFieldValue(saved.message, TextRange(saved.message.length))
+            quote = saved.quote
+            vm.updateOptions(saved.options)
+            restoredNotice = true
+        } else if (replyPid.isNotEmpty()) {
+            // 从楼层「回复」进来：自动取该楼内容作为引用
+            vm.loadQuote(tid, replyPid)?.let { quote = it }
+        }
+    }
+
+    val draft = ComposeDraft(
+        fid = fid,
+        tid = tid,
+        subject = subject,
+        message = value.text,
+        typeId = vm.typeid,
+        quote = quote,
+        options = vm.options,
+    )
+
+    // 自动存稿
+    LaunchedEffect(subject, value.text, quote, vm.options) {
+        if (draftRestored) vm.autoSave(draft)
+    }
+
+    fun apply(r: BbCode.Result) {
+        value = TextFieldValue(r.text, TextRange(r.selectionStart, r.selectionEnd))
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(9)) { uris ->
         if (uris.isNotEmpty()) vm.addImages(ctx, uris, uploadFid)
     }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) vm.addFiles(ctx, uris, uploadFid)
+    }
+
     LaunchedEffect(vm.doneTid) {
         val t = vm.doneTid ?: return@LaunchedEffect
         if (isReply) {
@@ -191,55 +382,419 @@ fun ComposeScreen(
             nav.popBackStack(); nav.navigate(Routes.thread(t))
         }
     }
+
+    val dirty = draft.isDirty && !vm.sending
+    BackHandler(enabled = dirty) { showExitConfirm = true }
+
     Scaffold(topBar = {
-        BackBar(nav, if (isReply) "回复" else "发帖") {
-            TextButton(onClick = { vm.send(tid, fid, subject, message, replyPid) }, enabled = !vm.sending && vm.uploading == 0) {
-                if (vm.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("发送")
+        BackBar(
+            nav,
+            title = if (isReply) "回复" else "发帖",
+            onBack = { if (dirty) showExitConfirm = true else nav.popBackStack() },
+        ) {
+            TextButton(
+                onClick = { vm.send(draft) },
+                enabled = !vm.sending && vm.uploading == 0,
+            ) {
+                if (vm.sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text(if (isReply) "回复" else "发布")
             }
         }
     }) { pad ->
-        Column(
-            Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!isReply) {
-                if (vm.types.isNotEmpty()) Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for ((id, name) in vm.types) FilterChip(
-                        selected = vm.typeid == id,
-                        onClick = { vm.typeid = if (vm.typeid == id) null else id },
-                        label = { Text(name) },
+        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (restoredNotice) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(extra.sunken)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("已恢复上次未发送的草稿", style = MaterialTheme.typography.labelSmall, color = extra.faint, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            vm.discardDraft()
+                            subject = ""; value = TextFieldValue(""); quote = null
+                            vm.updateOptions(ThreadOptions())
+                            restoredNotice = false
+                        }) { Text("清空", style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+
+                // 分类（仅发帖）
+                if (!isReply && vm.types.isNotEmpty()) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for ((id, name) in vm.types) FilterChip(
+                            selected = vm.typeid == id,
+                            onClick = { vm.typeid = if (vm.typeid == id) null else id },
+                            label = { Text(name) },
+                        )
+                    }
+                }
+
+                if (!isReply) {
+                    OutlinedTextField(
+                        value = subject,
+                        onValueChange = { if (it.length <= 80) subject = it },
+                        label = { Text(if (vm.typeRequired) "标题（必填）" else "标题") },
+                        singleLine = true,
+                        supportingText = { Text("${subject.length}/80", style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                OutlinedTextField(subject, { subject = it }, label = { Text("标题") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            OutlinedTextField(message, { message = it }, label = { Text("内容") }, minLines = 6, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, label = { Text("图片") }, leadingIcon = { Icon(Icons.Default.Image, null) })
-                AssistChip(onClick = { showSmiley = !showSmiley }, label = { Text("表情") }, leadingIcon = { Icon(Icons.Default.EmojiEmotions, null) })
-            }
-            if (showSmiley && vm.smilies.isNotEmpty()) SmileyPanel(vm.smilies) { code -> message += code }
-            if (vm.images.isNotEmpty()) Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (img in vm.images) Box(Modifier.size(88.dp)) {
-                    AsyncImage(img.uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)))
-                    when {
-                        img.error != null -> Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                            Text("失败", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(2.dp))
+
+                // 引用块
+                quote?.let { q ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(extra.sunken)
+                            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("引用 ${q.author}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                q.excerpt,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extra.faint,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        img.aid == null -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp))
+                        IconButton(onClick = { quote = null }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, "取消引用", Modifier.size(16.dp))
+                        }
                     }
-                    IconButton(onClick = { vm.remove(img) }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) { Icon(Icons.Default.Cancel, "移除") }
+                }
+
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = { Text("内容") },
+                    minLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "${BbCode.visibleLength(value.text)} 字",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extra.faint,
+                    modifier = Modifier.align(Alignment.End),
+                )
+
+                // 已选附件
+                if (vm.images.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (p in vm.images) AttachmentTile(p, onRemove = { vm.remove(p) }, onRetry = { vm.retry(ctx, p, uploadFid) })
+                    }
+                }
+                vm.images.firstOrNull { it.error != null }?.let {
+                    Text("上传失败：${it.error}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                }
+                if (vm.uploading > 0) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("正在上传 ${vm.uploading} 个文件…", style = MaterialTheme.typography.labelSmall)
+                }
+
+                vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+                // 选项摘要
+                if (!isReply) {
+                    val summary = buildList {
+                        if (vm.options.hideUntilReply) add("回复可见")
+                        if (vm.options.readPerm > 0) add("权限 ${vm.options.readPerm}")
+                        if (vm.options.price > 0) add("售价 ${vm.options.price}")
+                        if (vm.options.tags.isNotBlank()) add("标签")
+                        if (vm.options.useSignature) add("签名")
+                    }
+                    if (summary.isNotEmpty()) {
+                        Text("已启用：" + summary.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
-            vm.images.firstOrNull { it.error != null }?.let { Text("图片上传失败：${it.error}", color = MaterialTheme.colorScheme.error) }
-            vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (vm.uploading > 0) Text("正在上传 ${vm.uploading} 张图片…", style = MaterialTheme.typography.labelMedium)
+
+            // 底部工具栏
+            ComposeToolbar(
+                isReply = isReply,
+                onBold = { apply(BbCode.bold(value.text, value.selection.start, value.selection.end)) },
+                onItalic = { apply(BbCode.italic(value.text, value.selection.start, value.selection.end)) },
+                onUnderline = { apply(BbCode.underline(value.text, value.selection.start, value.selection.end)) },
+                onStrike = { apply(BbCode.strike(value.text, value.selection.start, value.selection.end)) },
+                onColor = { showColor = true },
+                onSize = { apply(BbCode.size(value.text, value.selection.start, value.selection.end, 4)) },
+                onLink = {
+                    val href = "https://"
+                    apply(BbCode.url(value.text, value.selection.start, value.selection.end, href))
+                },
+                onCode = { apply(BbCode.code(value.text, value.selection.start, value.selection.end)) },
+                onList = { apply(BbCode.list(value.text, value.selection.start, value.selection.end)) },
+                onHide = { apply(BbCode.hide(value.text, value.selection.start, value.selection.end)) },
+                onSmiley = { showSmiley = !showSmiley },
+                onImage = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onFile = { filePicker.launch(arrayOf("*/*")) },
+                onOptions = { showOptions = true },
+            )
+
+            if (showSmiley && vm.smilies.isNotEmpty()) {
+                Box(Modifier.fillMaxWidth().background(extra.card).padding(12.dp)) {
+                    SmileyPanel(vm.smilies) { code ->
+                        apply(BbCode.insert(value.text, value.selection.start, value.selection.end, code))
+                    }
+                }
+            }
         }
+    }
+
+    // 颜色选择
+    if (showColor) {
+        AlertDialog(
+            onDismissRequest = { showColor = false },
+            title = { Text("文字颜色") },
+            text = {
+                val colors = listOf(
+                    "#FF0000" to "红", "#FF8800" to "橙", "#00AA00" to "绿",
+                    "#0066CC" to "蓝", "#8800CC" to "紫", "#888888" to "灰",
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for ((hex, name) in colors) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(6.dp)).clickable {
+                                showColor = false
+                                apply(BbCode.color(value.text, value.selection.start, value.selection.end, hex))
+                            }.padding(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(18.dp).clip(CircleShape)
+                                    .background(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex))),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(name, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showColor = false }) { Text("取消") } },
+        )
+    }
+
+    // 帖子选项
+    if (showOptions) {
+        ModalBottomSheet(
+            onDismissRequest = { showOptions = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            ThreadOptionsSheet(
+                options = vm.options,
+                onChange = { vm.updateOptions(it) },
+                onDismiss = { showOptions = false },
+            )
+        }
+    }
+
+    // 未保存退出确认
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            title = { Text("放弃这次编辑？") },
+            text = { Text("已经保留了草稿，下次进来可以继续。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExitConfirm = false
+                    nav.popBackStack()
+                }) { Text("保留草稿并退出") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    vm.discardDraft()
+                    showExitConfirm = false
+                    nav.popBackStack()
+                }) { Text("丢弃草稿") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AttachmentTile(p: Picked, onRemove: () -> Unit, onRetry: () -> Unit) {
+    val extra = LocalYcooExtra.current
+    Box(
+        Modifier.size(88.dp).clip(RoundedCornerShape(8.dp)).background(extra.sunken),
+    ) {
+        when {
+            p.kind == AttachmentKind.Image && p.error == null ->
+                AsyncImage(p.uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else -> Column(
+                Modifier.fillMaxSize().padding(6.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(Icons.Default.AttachFile, null, Modifier.size(18.dp), tint = extra.faint)
+                Spacer(Modifier.height(4.dp))
+                Text(p.name, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        when {
+            p.error != null -> Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().clickable(onClick = onRetry),
+            ) { Text("重试", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(2.dp)) }
+            p.aid == null -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp))
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.align(Alignment.TopEnd).size(26.dp)) {
+            Icon(Icons.Default.Cancel, "移除", Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ComposeToolbar(
+    isReply: Boolean,
+    onBold: () -> Unit,
+    onItalic: () -> Unit,
+    onUnderline: () -> Unit,
+    onStrike: () -> Unit,
+    onColor: () -> Unit,
+    onSize: () -> Unit,
+    onLink: () -> Unit,
+    onCode: () -> Unit,
+    onList: () -> Unit,
+    onHide: () -> Unit,
+    onSmiley: () -> Unit,
+    onImage: () -> Unit,
+    onFile: () -> Unit,
+    onOptions: () -> Unit,
+) {
+    val extra = LocalYcooExtra.current
+    Column(Modifier.fillMaxWidth().background(extra.card)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ToolButton("B", onBold, bold = true)
+            ToolButton("I", onItalic, italic = true)
+            ToolButton("U", onUnderline, underline = true)
+            ToolButton("S", onStrike, strike = true)
+            ToolButton("A", onColor, color = MaterialTheme.colorScheme.primary)
+            ToolButton("大", onSize)
+            ToolButton("链接", onLink)
+            ToolButton("代码", onCode)
+            ToolButton("列表", onList)
+            if (!isReply) ToolButton("隐藏", onHide)
+            Spacer(Modifier.width(4.dp))
+            IconButton(onClick = onSmiley) { Icon(Icons.Default.EmojiEmotions, "表情") }
+            IconButton(onClick = onImage) { Icon(Icons.Default.Image, "图片") }
+            IconButton(onClick = onFile) { Icon(Icons.Default.AttachFile, "附件") }
+            if (!isReply) IconButton(onClick = onOptions) { Icon(Icons.Default.MoreVert, "选项") }
+        }
+    }
+}
+
+@Composable
+private fun ToolButton(
+    label: String,
+    onClick: () -> Unit,
+    bold: Boolean = false,
+    italic: Boolean = false,
+    underline: Boolean = false,
+    strike: Boolean = false,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+) {
+    Box(
+        Modifier.height(36.dp).width(38.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+                fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                textDecoration = when {
+                    underline -> androidx.compose.ui.text.style.TextDecoration.Underline
+                    strike -> androidx.compose.ui.text.style.TextDecoration.LineThrough
+                    else -> null
+                },
+            ),
+            color = if (color == androidx.compose.ui.graphics.Color.Unspecified) MaterialTheme.colorScheme.onSurface else color,
+        )
+    }
+}
+
+@Composable
+private fun ThreadOptionsSheet(
+    options: ThreadOptions,
+    onChange: (ThreadOptions) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val extra = LocalYcooExtra.current
+    var readPerm by remember { mutableStateOf(options.readPerm.toString()) }
+    var price by remember { mutableStateOf(options.price.toString()) }
+    var tags by remember { mutableStateOf(options.tags) }
+
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("帖子选项", style = MaterialTheme.typography.titleMedium)
+        Text("以下选项会直接影响其他用户能否看到内容，请谨慎设置。", style = MaterialTheme.typography.labelSmall, color = extra.faint)
+
+        // 回复可见
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Lock, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("回复后可见", style = MaterialTheme.typography.bodyMedium)
+                Text("正文只有回复过的用户能看到", style = MaterialTheme.typography.labelSmall, color = extra.faint)
+            }
+            Switch(checked = options.hideUntilReply, onCheckedChange = { onChange(options.copy(hideUntilReply = it)) })
+        }
+
+        OutlinedTextField(
+            value = readPerm, onValueChange = { v ->
+                readPerm = v.filter { it.isDigit() }.take(3)
+                onChange(options.copy(readPerm = readPerm.toIntOrNull() ?: 0))
+            },
+            label = { Text("阅读权限") },
+            placeholder = { Text("0 = 不限制") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = price, onValueChange = { v ->
+                price = v.filter { it.isDigit() }.take(5)
+                onChange(options.copy(price = price.toIntOrNull() ?: 0))
+            },
+            label = { Text("主题售价（星币）") },
+            placeholder = { Text("0 = 免费") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = tags, onValueChange = { v ->
+                tags = v.take(60)
+                onChange(options.copy(tags = tags))
+            },
+            label = { Text("标签") },
+            placeholder = { Text("多个用逗号分隔") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("附加个人签名", style = MaterialTheme.typography.bodyMedium)
+            }
+            Switch(checked = options.useSignature, onCheckedChange = { onChange(options.copy(useSignature = it)) })
+        }
+
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("完成") }
     }
 }
 
@@ -254,7 +809,7 @@ private fun SmileyPanel(groups: List<List<SmileyView>>, onPick: (String) -> Unit
             for (s in groups.getOrNull(g).orEmpty()) AsyncImage(
                 model = s.imageUrl,
                 contentDescription = s.code,
-                modifier = Modifier.size(32.dp).clickable { onPick(smileyCode(s.code)) },
+                modifier = Modifier.size(30.dp).clickable { onPick(smileyCode(s.code)) },
             )
         }
     }

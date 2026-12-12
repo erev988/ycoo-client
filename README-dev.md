@@ -283,6 +283,46 @@ Release Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_P
 不要把它和主题售价混淆：那个走 `forum.php?mod=misc&action=pay`（见 `PayAction`），
 参数和返回格式都不同，混用会扣错东西。
 
+## 发帖 / 回复
+
+正文用 **BBCode**（站点在 `htmlon=0` 下按 BBCode 解析），所以富文本工具栏的形态是
+「在选区两侧插入标记」，而不是渲染一份富文本 DOM —— 后者容易与站点解析结果不一致，
+草稿还原时也会丢格式。
+
+- `core/model/BbCode.kt`：纯函数（`wrap` / `insert` / `prefixLines` + 具体格式），完整单测
+- 再点一次同格式会取消标记（开关行为），光标保持在内容内
+- `visibleLength()` 只算可见字符，标记不计入字数
+
+### 引用回复
+
+必须**三件套成套提交**，缺一个就不带引用框：
+
+| 字段 | 内容 |
+|---|---|
+| `reppid` | 被引用楼层 pid |
+| `noticetrimstr` | `[quote][size=2][url=...]作者 发表于 ...[/url][/size]\n原文\n[/quote]` |
+| `noticeauthor` | `uid|username` |
+
+楼层里的「回复」= 带引用进完整编辑页；底部快速回复不带引用。
+
+### 帖子选项（影响其他用户，默认全关）
+
+字段名对齐站点 `forum.php?mod=post` 表单实测值：
+`hiddenreplies` / `readperm` / `price` / `tags` / `usesig`。
+
+- 回复可见：正文整体包进 `[hide]…[/hide]`
+- 售价、阅读权限、标签、签名：直接作为表单字段提交
+
+### 附件
+
+图片与其他文件共用 `misc.php?mod=swfupload` 端点，差别只在正文引用方式：
+图片 `[attachimg]aid[/attachimg]`，其他文件 `[attach]aid[/attach]`。
+
+### 草稿
+
+`PrefsDraftStore` 按 `thread:<fid>` / `reply:<tid>` 分键存 JSON，内容变更后 600ms 防抖写入，
+发送成功才清除；退出时弹确认，可选「保留草稿」或「丢弃」。
+
 ---
 
 ## 待改进

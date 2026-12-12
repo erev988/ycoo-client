@@ -81,6 +81,7 @@ import net.ycoo.forum.core.model.BountyAnswer
 import net.ycoo.forum.core.model.BountyPayRequirement
 import net.ycoo.forum.domain.commerce.BountyAnswerRepository
 import net.ycoo.forum.domain.commerce.BountyPayOutcome
+import net.ycoo.forum.core.model.ComposeDraft
 import net.ycoo.forum.core.model.ThreadAccess
 import net.ycoo.forum.core.model.isBountySettled
 import net.ycoo.forum.core.model.ThreadInfoView
@@ -268,7 +269,12 @@ class ThreadVm(
 
     fun sendReply(text: String, done: () -> Unit) = viewModelScope.launch {
         if (text.isBlank()) { toast = "内容不能为空"; return@launch }
-        runCatching { compose.reply(tid, text.trim(), null, emptyList()) }
+        runCatching {
+            compose.reply(
+                ComposeDraft(tid = tid, message = text.trim()),
+                emptyList(),
+            )
+        }
             .onSuccess { toast = "回复成功"; done(); posts.refresh() }
             .onFailure { toast = it.friendly() }
     }
@@ -442,7 +448,12 @@ fun ThreadScreen(
                                 isOwner = post.authorId.value == vm.info?.authorId?.value,
                                 onUser = { nav.navigate(Routes.user(post.authorId.value)) },
                                 onImage = { nav.navigate(Routes.image(it)) },
-                                onReply = { requireLogin { showReply = true } },
+                                // 楼层内的「回复」= 引用该楼，走完整编辑页（底部快速回复不带引用）
+                                onReply = {
+                                    requireLogin {
+                                        nav.navigate(Routes.reply(tid, post.pid.value, vm.info?.fid?.value.orEmpty()))
+                                    }
+                                },
                                 onLocked = { requireLogin { showReply = true } },
                                 onPayWeb = { requireLogin { showBuy = true } },
                                 onDownload = { downloadAtt(it) },

@@ -1,5 +1,6 @@
 package net.ycoo.forum.domain.content
 
+import net.ycoo.forum.core.model.ComposeDraft
 import net.ycoo.forum.core.model.Pid
 import net.ycoo.forum.core.model.SmileyView
 import net.ycoo.forum.core.model.Tid
@@ -14,9 +15,26 @@ interface ComposeRepository {
 
     suspend fun uploadImage(fid: String, fileName: String, mime: String, bytes: ByteArray): UploadResultView
 
+    /** 任意附件（书源等非图片文件）。 */
+    suspend fun uploadAttachment(fid: String, fileName: String, mime: String, bytes: ByteArray): UploadResultView
+
     /** @return 新楼层 pid */
-    suspend fun reply(tid: String, message: String, replyPid: String?, attachIds: List<String>): Pid
+    suspend fun reply(draft: ComposeDraft, attachIds: List<String>): Pid
 
     /** @return 新主题 tid */
-    suspend fun newThread(fid: String, subject: String, message: String, typeId: String?, attachIds: List<String>): Tid
+    suspend fun newThread(draft: ComposeDraft, attachIds: List<String>): Tid
 }
+
+/** 草稿本地保存（按 fid / tid 分键）。 */
+interface DraftStore {
+    fun save(key: String, draft: ComposeDraft)
+    fun load(key: String): ComposeDraft?
+    fun clear(key: String)
+}
+
+/** 草稿的稳定键：发帖按版块，回复按主题。 */
+fun draftKey(draft: ComposeDraft): String =
+    if (draft.isReply) "reply:${draft.tid}" else "thread:${draft.fid}"
+
+/** 附件类型：图片走 `[attachimg]`，其余走 `[attach]`。 */
+enum class AttachmentKind { Image, File }

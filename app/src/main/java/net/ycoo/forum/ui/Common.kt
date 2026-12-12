@@ -152,12 +152,14 @@ fun BackBar(
     nav: NavController,
     title: String,
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
+    /** 需要拦截返回时（比如未保存的编辑）用这个覆盖默认的 popBackStack */
+    onBack: (() -> Unit)? = null,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
-            IconButton(onClick = { nav.popBackStack() }) {
+            IconButton(onClick = { onBack?.invoke() ?: nav.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
             }
         },

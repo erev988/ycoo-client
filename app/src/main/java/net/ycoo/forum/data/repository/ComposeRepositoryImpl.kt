@@ -1,5 +1,6 @@
 package net.ycoo.forum.data.repository
 
+import net.ycoo.forum.core.model.ComposeDraft
 import net.ycoo.forum.core.model.Pid
 import net.ycoo.forum.core.model.SmileyView
 import net.ycoo.forum.core.model.Tid
@@ -28,10 +29,12 @@ class ComposeRepositoryImpl(
     override suspend fun uploadImage(fid: String, fileName: String, mime: String, bytes: ByteArray): UploadResultView =
         actions.uploadImage(fid, fileName, mime, bytes)
 
-    override suspend fun reply(tid: String, message: String, replyPid: String?, attachIds: List<String>): Pid =
-        actions.reply(tid, message, replyPid, attachIds)
+    override suspend fun uploadAttachment(fid: String, fileName: String, mime: String, bytes: ByteArray): UploadResultView =
+        actions.uploadAttachment(fid, fileName, mime, bytes)
 
-    override suspend fun newThread(fid: String, subject: String, message: String, typeId: String?, attachIds: List<String>): Tid =
-        actions.newThread(fid, subject, message, typeId, attachIds)
+    override suspend fun reply(draft: ComposeDraft, attachIds: List<String>): Pid =
+        actions.reply(draft, attachIds)
 
+    override suspend fun newThread(draft: ComposeDraft, attachIds: List<String>): Tid =
+        actions.newThread(draft, attachIds)
 }

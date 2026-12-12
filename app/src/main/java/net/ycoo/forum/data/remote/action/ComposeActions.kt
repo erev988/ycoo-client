@@ -1,6 +1,7 @@
 package net.ycoo.forum.data.remote.action
 
 import net.ycoo.forum.core.error.AppError
+import net.ycoo.forum.core.model.ComposeDraft
 import net.ycoo.forum.core.model.Pid
 import net.ycoo.forum.core.model.Tid
 import net.ycoo.forum.core.model.UploadResultView
@@ -9,7 +10,12 @@ import net.ycoo.forum.domain.identity.SessionGate
 
 /**
  * 发帖 / 回复 / 上传（swfupload）。
+ *
  * 上传凭证走「页面抓取 → 正则取 uid+hash」，凭证按 fid 缓存，避免跨版块串用。
+ *
+ * 发帖字段对齐站点 `forum.php?mod=post` 表单实测到的字段名（见 README-dev）：
+ * subject / message / typeid / tags / readperm / price / usesig / hiddenreplies，
+ * 回复另加 noticetrimstr / noticeauthor / noticeauthormsg。
  */
 class ComposeActions(
     private val client: DiscuzClient,
@@ -17,40 +23,68 @@ class ComposeActions(
 ) {
     private val authCache = HashMap<String, Pair<String, String>>()
 
-    suspend fun reply(tid: String, message: String, replyPid: String?, attachIds: List<String>): Pid {
-        val form = linkedMapOf("formhash" to session.ensureFormHash(), "message" to message)
-        if (replyPid != null) form["reppid"] = replyPid
+    suspend fun reply(draft: ComposeDraft, attachIds: List<String>): Pid {
+        val form = linkedMapOf(
+            "formhash" to session.ensureFormHash(),
+            "message" to draft.message,
+            "replysubmit" to "yes",
+        )
+        // 引用三件套必须成套提交，缺一个回复就不带引用框
+        draft.quote?.let { q ->
+            form["reppid"] = q.pid.value
+            form["noticetrimstr"] = q.trimStr(draft.subject)
+            form["noticeauthor"] = q.noticeAuthor
+            form["noticeauthormsg"] = q.excerpt.take(200)
+        }
+        if (draft.options.useSignature) form["usesig"] = "1"
         attachIds.forEach { form["attachnew[$it][description]"] = "" }
+
         val env = client.mobile(
             module = "sendreply",
-            params = mapOf("tid" to tid, "replysubmit" to "yes"),
+            params = mapOf("tid" to draft.tid, "replysubmit" to "yes"),
             post = form,
         )
         return Pid(env.str("pid").orEmpty())
     }
 
-    suspend fun newThread(fid: String, subject: String, message: String, typeId: String?, attachIds: List<String>): Tid {
+    suspend fun newThread(draft: ComposeDraft, attachIds: List<String>): Tid {
+        val o = draft.options
+        val body = buildString {
+            // 回复可见：整段包进 [hide]，未回复者只能看到标签外的内容
+            if (o.hideUntilReply && draft.message.isNotBlank()) {
+                append("[hide]").append(draft.message).append("[/hide]")
+            } else {
+                append(draft.message)
+            }
+        }
         val form = linkedMapOf(
             "formhash" to session.ensureFormHash(),
-            "subject" to subject,
-            "message" to message,
+            "subject" to draft.subject,
+            "message" to body,
             "allownoticeauthor" to "1",
         )
-        if (typeId != null) form["typeid"] = typeId
+        draft.typeId?.let { form["typeid"] = it }
+        if (o.tags.isNotBlank()) form["tags"] = o.tags
+        if (o.readPerm > 0) form["readperm"] = o.readPerm.toString()
+        if (o.price > 0) form["price"] = o.price.toString()
+        if (o.useSignature) form["usesig"] = "1"
         attachIds.forEach { form["attachnew[$it][description]"] = "" }
+
         val env = client.mobile(
             module = "newthread",
-            params = mapOf("fid" to fid, "topicsubmit" to "yes"),
+            params = mapOf("fid" to draft.fid, "topicsubmit" to "yes"),
             post = form,
         )
         return Tid(env.str("tid") ?: throw AppError.Protocol("发帖失败"))
     }
 
     /**
-     * 上传图片。凭证失效（空响应）时强制重取一次。
-     * 缓存按 fid 分键——原实现是不分 fid 的全局缓存，多版块会串凭证。
+     * 上传附件。
+     *
+     * 与图片共用同一个 swfupload 端点——站点不区分类型，区别只在调用方如何引用 aid：
+     * 图片用 `[attachimg]`，其他文件用 `[attach]`。
      */
-    suspend fun uploadImage(fid: String, fileName: String, mime: String, bytes: ByteArray): UploadResultView {
+    suspend fun uploadAttachment(fid: String, fileName: String, mime: String, bytes: ByteArray): UploadResultView {
         var lastError: AppError? = null
         for (attempt in 0..1) {
             val (uid, hash) = uploadAuth(fid, force = attempt > 0)
@@ -76,6 +110,9 @@ class ComposeActions(
         }
         throw lastError ?: AppError.Protocol("上传失败，服务器没有返回结果")
     }
+
+    suspend fun uploadImage(fid: String, fileName: String, mime: String, bytes: ByteArray): UploadResultView =
+        uploadAttachment(fid, fileName, mime, bytes)
 
     private suspend fun uploadAuth(fid: String, force: Boolean): Pair<String, String> {
         if (!force) authCache[fid]?.let { return it }
